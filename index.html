@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandprint: delete a user's data from your whole app, with proof</title>
+<meta name="description" content="Sandprint is an open-source TypeScript library that deletes a user's data from every table, file and outside service in your app, and gives you a signed receipt. Works with Drizzle, Prisma and TypeORM.">
+<link rel="canonical" href="https://sandprint.github.io/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sandprint.github.io/">
+<meta property="og:title" content="Sandprint: delete a user's data from your whole app, with proof">
+<meta property="og:description" content="One call erases a user from every table, file and outside service. Open source, for Drizzle, Prisma and TypeORM.">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Sandprint",
+  "description": "Open-source TypeScript library that deletes a user's data from every table, file and outside service in an app, with a signed receipt.",
+  "codeRepository": "https://github.com/sandprint/sandprint",
+  "programmingLanguage": "TypeScript",
+  "license": "https://opensource.org/licenses/MIT",
+  "url": "https://sandprint.github.io/"
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,MONO@-15..0,300..800,0..1,0..1&display=swap" rel="stylesheet">
+<style>
+:root {
+  --foam: #EEF2F0;
+  --sand: #D9C7A3;
+  --sand-dark: #C4AE85;
+  --ink: #13283A;
+  --ink-soft: #3E5263;
+  --sea: #1D6B73;
+  --kept: #8A6214;
+  --measure: 68ch;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--foam);
+  color: var(--ink);
+  font-family: "Recursive", system-ui, sans-serif;
+  font-variation-settings: "CASL" 0, "MONO" 0;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+a { color: var(--sea); text-underline-offset: 0.18em; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid var(--sea); outline-offset: 3px; border-radius: 3px; }
+
+code, pre, .mono {
+  font-family: "Recursive", ui-monospace, monospace;
+  font-variation-settings: "MONO" 1, "CASL" 0;
+}
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+.text { max-width: var(--measure); }
+
+header.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 22px 0;
+}
+.brand {
+  font-weight: 750;
+  font-size: 1.2rem;
+  font-variation-settings: "CASL" 1, "MONO" 0;
+  color: var(--ink);
+  text-decoration: none;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+}
+.brand svg { width: 26px; height: 26px; }
+nav.links a { margin-left: 22px; font-weight: 500; text-decoration: none; }
+nav.links a:hover { text-decoration: underline; }
+
+.hero { padding: 40px 0 28px; }
+h1 {
+  font-size: clamp(2.3rem, 5.4vw, 4.1rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  font-weight: 780;
+  font-variation-settings: "CASL" 0.6, "MONO" 0;
+  margin: 0 0 18px;
+  max-width: 17ch;
+}
+.lede { font-size: 1.22rem; color: var(--ink-soft); margin: 0 0 28px; max-width: 54ch; }
+
+.install {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--ink);
+  color: var(--foam);
+  border-radius: 10px;
+  padding: 12px 12px 12px 18px;
+  font-size: 1rem;
+}
+.install button {
+  font: inherit;
+  font-family: "Recursive", sans-serif;
+  font-variation-settings: "MONO" 0, "CASL" 0.4;
+  font-weight: 600;
+  font-size: 0.9rem;
+  background: var(--sand);
+  color: var(--ink);
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.install button:hover { background: #E8DABD; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+.cta-row a { font-weight: 600; }
+
+/* The beach */
+.beach {
+  position: relative;
+  margin: 48px 0 0;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255,255,255,.18) 0 1px, transparent 2px) 0 0 / 9px 9px,
+    radial-gradient(circle at 70% 60%, rgba(120,92,48,.13) 0 1px, transparent 2px) 0 0 / 13px 13px,
+    var(--sand);
+  border-radius: 18px;
+  overflow: hidden;
+  min-height: 330px;
+  padding: 34px 32px 26px;
+}
+.beach-caption {
+  position: relative;
+  z-index: 3;
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+.beach-caption .mono { color: var(--ink); font-weight: 600; }
+
+.trail {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.print {
+  position: relative;
+  border-radius: 46% 46% 40% 40% / 58% 58% 34% 34%;
+  background: rgba(84, 62, 28, .17);
+  box-shadow: inset 0 3px 7px rgba(70, 50, 20, .30), inset 0 -2px 3px rgba(255,255,255,.25);
+  padding: 22px 10px 26px;
+  text-align: center;
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  transition: opacity .9s ease, filter .9s ease, background .9s ease, box-shadow .9s ease;
+}
+.print:nth-child(odd) { transform: rotate(-7deg) translateY(34px); }
+.print:nth-child(even) { transform: rotate(6deg); }
+.print .what { font-weight: 650; font-size: 0.98rem; line-height: 1.2; }
+.print .who { font-size: 0.8rem; color: var(--ink-soft); }
+.print .after {
+  position: absolute;
+  left: 50%;
+  bottom: -30px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity .6s ease .3s;
+}
+
+.wave {
+  position: absolute;
+  z-index: 2;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 46%;
+  transform: translateX(-110%);
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(29,107,115,0) 0%, rgba(29,107,115,.55) 55%, rgba(238,242,240,.92) 78%, rgba(238,242,240,0) 100%);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 400' preserveAspectRatio='none'%3E%3Cpath d='M0 0H82C96 40 70 80 88 120S70 200 92 240 72 330 86 400H0Z'/%3E%3C/svg%3E") right / 100% 100% no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 400' preserveAspectRatio='none'%3E%3Cpath d='M0 0H82C96 40 70 80 88 120S70 200 92 240 72 330 86 400H0Z'/%3E%3C/svg%3E") right / 100% 100% no-repeat;
+}
+
+.receipt {
+  position: relative;
+  z-index: 3;
+  margin: 84px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.92rem;
+  opacity: 0;
+  transition: opacity .7s ease;
+}
+.receipt .slip {
+  background: #FBFCFA;
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 9px 14px;
+  box-shadow: 0 1px 0 rgba(19,40,58,.12);
+}
+.replay {
+  font: inherit;
+  font-weight: 600;
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 7px 16px;
+  cursor: pointer;
+}
+.replay:hover { background: var(--ink); color: var(--foam); }
+
+.beach.washed .wave { animation: wash 2.6s cubic-bezier(.45,.05,.35,1) forwards; }
+.print .what, .print .who { transition: opacity .9s ease, filter .9s ease; transition-delay: inherit; }
+.beach.washed .print.gone {
+  box-shadow: inset 0 1px 2px rgba(70, 50, 20, .08);
+  background: rgba(84,62,28,.04);
+}
+.beach.washed .print.gone .what,
+.beach.washed .print.gone .who { opacity: .12; filter: blur(1.5px); }
+.beach.washed .print.gone:nth-child(1) { transition-delay: .55s; }
+.beach.washed .print.gone:nth-child(2) { transition-delay: .8s; }
+.beach.washed .print:nth-child(3) { transition-delay: 1.05s; }
+.beach.washed .print.gone:nth-child(5) { transition-delay: 1.55s; }
+.beach.washed .print.gone:nth-child(6) { transition-delay: 1.8s; }
+.beach.washed .print .after { opacity: 1; }
+.beach.washed .print:nth-child(3) .after { transition-delay: 1.3s; }
+.beach.washed .print:nth-child(4) .after { transition-delay: 1.5s; }
+.beach.washed .print.gone .after { color: var(--ink-soft); }
+.beach.washed .print.gone:nth-child(1) .after { transition-delay: .8s; }
+.beach.washed .print.gone:nth-child(2) .after { transition-delay: 1.05s; }
+.beach.washed .print.gone:nth-child(5) .after { transition-delay: 1.8s; }
+.beach.washed .print.gone:nth-child(6) .after { transition-delay: 2.05s; }
+.beach.washed .receipt { opacity: 1; transition-delay: 2.5s; }
+
+.print.kept .after { color: var(--kept); }
+.print.anon .who .new { display: none; }
+.beach.washed .print.anon .who .old { display: none; }
+.beach.washed .print.anon .who .new { display: inline; color: var(--sea); font-weight: 600; }
+.print.anon .after { color: var(--sea); }
+
+@keyframes wash {
+  0% { transform: translateX(-110%); }
+  55% { transform: translateX(150%); }
+  100% { transform: translateX(260%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave { display: none; }
+  .print, .print .after, .receipt { transition: none !important; }
+}
+
+/* Sections */
+section.block { padding: 76px 0 0; }
+h2 {
+  font-size: clamp(1.6rem, 3vw, 2.15rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-weight: 740;
+  font-variation-settings: "CASL" 0.6, "MONO" 0;
+  margin: 0 0 16px;
+}
+p { margin: 0 0 16px; }
+
+.steps { list-style: none; counter-reset: step; padding: 0; margin: 26px 0 0; max-width: var(--measure); }
+.steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 0 0 18px 52px;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--sand);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 36px;
+  bottom: 4px;
+  border-left: 2px dotted var(--sand-dark);
+}
+
+.actions { margin: 26px 0 0; border-collapse: collapse; width: 100%; max-width: 820px; }
+.actions th, .actions td { text-align: left; vertical-align: top; padding: 12px 18px 12px 0; border-top: 1px solid rgba(19,40,58,.14); }
+.actions th { font-weight: 650; font-size: 0.95rem; white-space: nowrap; }
+.actions td.good { color: var(--ink-soft); }
+.actions thead th { border-top: 0; color: var(--ink-soft); font-weight: 500; font-size: 0.9rem; }
+
+pre {
+  background: var(--ink);
+  color: #E4ECEA;
+  border-radius: 12px;
+  padding: 20px 22px;
+  overflow-x: auto;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  max-width: 820px;
+  margin: 18px 0 0;
+}
+pre .c { color: #8FA7A9; }
+pre .s { color: #E3C98F; }
+pre .k { color: #9ED5D0; }
+:not(pre):not(.install) > code { background: rgba(217,199,163,.55); padding: 1px 6px; border-radius: 5px; font-size: 0.93em; }
+
+.works { display: flex; flex-wrap: wrap; gap: 10px 34px; margin: 22px 0 0; padding: 0; list-style: none; }
+.works li { font-weight: 600; }
+.works li span { font-weight: 400; color: var(--ink-soft); }
+
+footer {
+  margin: 96px 0 0;
+  padding: 28px 0 40px;
+  border-top: 1px solid rgba(19,40,58,.14);
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+@media (max-width: 820px) {
+  .trail { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 48px; }
+  .print:nth-child(odd) { transform: rotate(-6deg) translateY(16px); }
+  .wave { width: 70%; }
+  nav.links a { margin-left: 16px; }
+}
+@media (max-width: 460px) {
+  .beach { padding: 26px 18px 22px; }
+  .trail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .install { font-size: 0.88rem; }
+  .actions th, .actions td { display: block; padding: 4px 0; border: 0; }
+  .actions tr { display: block; border-top: 1px solid rgba(19,40,58,.14); padding: 10px 0; }
+  .actions thead { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#D9C7A3"/><ellipse cx="12" cy="19" rx="4.2" ry="6.5" fill="#13283A" transform="rotate(-12 12 19)"/><ellipse cx="21" cy="12" rx="3.6" ry="5.6" fill="#13283A" opacity=".45" transform="rotate(10 21 12)"/></svg>
+      Sandprint
+    </a>
+    <nav class="links" aria-label="Project links">
+      <a href="https://github.com/sandprint/sandprint">GitHub</a>
+      <a href="https://www.npmjs.com/package/sandprint">npm</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Every user leaves a sandprint in your app.</h1>
+      <p class="lede">Sandprint makes sure it washes away. One call deletes a user's data from every table, file and outside service, and gives you a signed receipt as proof.</p>
+      <div class="cta-row">
+        <div class="install">
+          <code id="cmd">npm install sandprint</code>
+          <button type="button" id="copy">Copy</button>
+        </div>
+        <a href="https://github.com/sandprint/sandprint#quick-start">Read the quick start</a>
+      </div>
+
+      <div class="beach" id="beach" role="img" aria-label="Example: erasing a user. Sessions, posts, S3 files and the Stripe customer are deleted. Comments stay, with the name changed to Deleted user. Invoices are kept for tax law. A signed receipt is saved.">
+        <div class="wave" aria-hidden="true"></div>
+        <p class="beach-caption" aria-hidden="true"><span class="mono">await sandprint.erase("alice")</span></p>
+        <ol class="trail" aria-hidden="true">
+          <li class="print gone"><span class="what">sessions</span><span class="who">3 rows</span><span class="after">deleted</span></li>
+          <li class="print gone"><span class="what">posts</span><span class="who">12 rows</span><span class="after">deleted</span></li>
+          <li class="print anon"><span class="what">comments</span><span class="who"><span class="old">by Alice</span><span class="new">by Deleted user</span></span><span class="after">anonymized</span></li>
+          <li class="print kept"><span class="what">invoices</span><span class="who">2 rows</span><span class="after">kept, tax law</span></li>
+          <li class="print gone"><span class="what">S3 files</span><span class="who">avatar.png</span><span class="after">deleted</span></li>
+          <li class="print gone"><span class="what">Stripe</span><span class="who">customer</span><span class="after">deleted</span></li>
+        </ol>
+        <div class="receipt" aria-hidden="true">
+          <span class="slip mono">rcpt_7f3a… signed, verified, no personal data</span>
+          <button type="button" class="replay" id="replay">Run it again</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block text">
+      <h2>Deleting one row is not enough</h2>
+      <p>Most apps delete the user row and hope for the best. Sessions keep working, files stay in storage, and the person is still in Stripe and your analytics. A careless <code>ON DELETE CASCADE</code> can also remove data that belongs to other users.</p>
+      <p>Privacy laws like GDPR and CCPA, and the Apple and Google app stores, ask for real deletion. Sandprint does it the same way every time, and proves it.</p>
+    </section>
+
+    <section class="block">
+      <h2>What happens when you call erase</h2>
+      <ol class="steps">
+        <li>Sandprint finds every row linked to the user, in all your tables, even through other tables.</li>
+        <li>It deletes, anonymizes or keeps each row, following your rules.</li>
+        <li>All of it runs in one database transaction. If anything fails, nothing changes.</li>
+        <li>Before saving, it checks that nothing was missed.</li>
+        <li>It removes the user from outside services like Stripe, S3, PostHog and Resend, and retries if one is down.</li>
+        <li>You get a signed receipt with counts only, never personal data.</li>
+      </ol>
+    </section>
+
+    <section class="block">
+      <h2>You decide what happens to each table</h2>
+      <table class="actions">
+        <thead><tr><th scope="col">Action</th><th scope="col">What happens</th><th scope="col">Good for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>delete</code></th><td>The rows are deleted</td><td class="good">sessions, private posts, files</td></tr>
+          <tr><th scope="row"><code>anonymize</code></th><td>The rows stay, personal fields are replaced</td><td class="good">comments in someone else's thread</td></tr>
+          <tr><th scope="row"><code>keep</code></th><td>The rows stay for a legal reason, extra fields are cleared</td><td class="good">invoices kept for tax</td></tr>
+          <tr><th scope="row"><code>transferOrDelete</code></th><td>Each row goes to another person, or is deleted</td><td class="good">workspaces the user owns</td></tr>
+        </tbody>
+      </table>
+      <pre><code><span class="k">export const</span> sandprint = defineSandprint({
+  db: drizzleAdapter(db),
+  user: { link: t.users.id },
+  tables: {
+    sessions: { link: t.sessions.userId, action: <span class="s">"delete"</span> },
+    comments: {
+      link: t.comments.authorId,
+      action: <span class="s">"anonymize"</span>,
+      fields: { body: <span class="s">"[deleted]"</span>, authorName: <span class="s">"Deleted user"</span> },
+    },
+    invoices: {
+      link: t.invoices.userId,
+      action: <span class="s">"keep"</span>,
+      reason: <span class="s">"Tax law, 7 years"</span>,
+      strip: [<span class="s">"phone"</span>, <span class="s">"address"</span>],
+    },
+  },
+  services: [
+    stripe({ apiKey: process.env.STRIPE_SECRET_KEY!, customerId: (u) => u.stripeCustomerId }),
+  ],
+});</code></pre>
+    </section>
+
+    <section class="block text">
+      <h2>Start in a few minutes</h2>
+      <p>You don't write the config by hand. <code>init</code> reads your schema and writes a rule for every table linked to your users. You review it and settle anything it could not guess.</p>
+      <pre><code>npm install sandprint
+npx sandprint init      <span class="c"># writes sandprint.config.ts from your schema</span>
+npx sandprint keygen    <span class="c"># keys that sign the receipts</span>
+npx sandprint check     <span class="c"># add to CI: fails when new data has no rule</span></code></pre>
+      <ul class="works">
+        <li>Drizzle <span>Postgres, MySQL, SQLite</span></li>
+        <li>Prisma</li>
+        <li>TypeORM <span>and NestJS</span></li>
+        <li>better-auth</li>
+      </ul>
+    </section>
+
+    <section class="block text">
+      <h2>Your data stays with you</h2>
+      <p>Sandprint runs inside your app, against your own database. It has no server and sends nothing anywhere. Its own tables hold hashed ids and counts. It is free and open source under the MIT license.</p>
+      <p><a href="https://github.com/sandprint/sandprint">See the code on GitHub</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Sandprint, MIT license</span>
+    <span><a href="https://github.com/sandprint/sandprint">GitHub</a> &nbsp; <a href="https://www.npmjs.com/package/sandprint">npm</a></span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var beach = document.getElementById("beach");
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function wash() {
+    beach.classList.remove("washed");
+    void beach.offsetWidth;
+    beach.classList.add("washed");
+  }
+  if (reduce) beach.classList.add("washed");
+  else setTimeout(wash, 700);
+  document.getElementById("replay").addEventListener("click", wash);
+
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function () {
+    var text = document.getElementById("cmd").textContent;
+    var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy"; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+  });
+})();
+</script>
+</body>
+</html>
