@@ -1,0 +1,149 @@
+---
+title: Quick start
+description: Install Sandprint, generate your config, and erase a test user.
+---
+
+import { Steps, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
+
+This page takes you from nothing to a working erase on a test user. It takes about ten minutes.
+
+**You need:** Node.js 22 or newer, and an app that uses Drizzle, Prisma or TypeORM.
+
+<Steps>
+
+1. **Install Sandprint**
+
+    <Tabs syncKey="pkg">
+      <TabItem label="npm">
+        ```sh
+        npm install sandprint
+        ```
+      </TabItem>
+      <TabItem label="pnpm">
+        ```sh
+        pnpm add sandprint
+        ```
+      </TabItem>
+      <TabItem label="yarn">
+        ```sh
+        yarn add sandprint
+        ```
+      </TabItem>
+      <TabItem label="bun">
+        ```sh
+        bun add sandprint
+        ```
+      </TabItem>
+    </Tabs>
+
+    Sandprint uses the ORM you already have. To delete files in S3 or Cloudflare R2, also install `@aws-sdk/client-s3`.
+
+2. **Generate your config**
+
+    ```sh
+    npx sandprint init
+    ```
+
+    `init` reads your schema, finds every table linked to your users, and writes `sandprint.config.ts` with a rule for each one.
+
+    Open the file. Anything Sandprint could not decide is marked `decide`, and the file does not compile until you settle it. That is on purpose: you know your data better than any default. See [Write your rules](/docs/guides/rules/).
+
+3. **Create Sandprint's tables**
+
+    Sandprint keeps receipts, service jobs and a list of erased users in [three small tables](/docs/reference/tables/).
+
+    <Tabs syncKey="orm">
+      <TabItem label="Drizzle">
+        Add one line to your schema, then run your usual migration:
+
+        ```ts title="schema.ts"
+        export * from "sandprint/drizzle/pg"; // or /mysql, /sqlite
+        ```
+
+        ```sh
+        npx drizzle-kit generate && npx drizzle-kit migrate
+        ```
+      </TabItem>
+      <TabItem label="Prisma">
+        Print the models, paste them into `schema.prisma`, then migrate:
+
+        ```sh
+        npx sandprint migrate --prisma
+        npx prisma migrate dev --name sandprint
+        ```
+      </TabItem>
+      <TabItem label="better-auth">
+        Add the [better-auth plugin](/docs/guides/better-auth/) first, then let better-auth create the tables:
+
+        ```sh
+        npx auth migrate
+        ```
+      </TabItem>
+      <TabItem label="Plain SQL">
+        Print the SQL and run it with your own migration tool:
+
+        ```sh
+        npx sandprint migrate                    # Postgres
+        npx sandprint migrate --dialect mysql
+        npx sandprint migrate --dialect sqlite
+        ```
+      </TabItem>
+    </Tabs>
+
+4. **Create signing keys**
+
+    ```sh
+    npx sandprint keygen
+    ```
+
+    This prints an Ed25519 key pair. Put the private key and a long random salt in your environment:
+
+    ```sh title=".env"
+    SANDPRINT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
+    SANDPRINT_SALT="any long random text"
+    ```
+
+    Keep the public key somewhere safe. You need it to [check receipts](/docs/guides/receipts/) later.
+
+    <Aside type="caution">
+    Never change the salt after the first erase. Sandprint uses it to recognise users it already erased.
+    </Aside>
+
+5. **Preview, then erase a test user**
+
+    ```ts
+    import { sandprint } from "./sandprint.config";
+
+    const plan = await sandprint.preview(testUserId);
+    console.log(plan.summary);
+
+    const receipt = await sandprint.erase(testUserId);
+    console.log(receipt);
+    ```
+
+    `preview` changes nothing. It prints what `erase` would do to each table and service:
+
+    ```txt
+    sessions       2 rows  delete
+    comments      14 rows  anonymize
+    invoices       3 rows  keep
+    files          5 rows  delete
+    user           1 rows  delete
+    stripe          found  erase
+    ```
+
+6. **Add the check to CI**
+
+    ```sh
+    npx sandprint check
+    ```
+
+    It fails when someone adds a table with personal data and no rule. See [Check in CI](/docs/guides/ci/).
+
+</Steps>
+
+## What next
+
+- Wire `erase` to your "delete my account" button, or use the [better-auth plugin](/docs/guides/better-auth/) to do it for you.
+- Add [outside services](/docs/guides/services/) like Stripe and S3.
+- Read [Going to production](/docs/guides/production/) before you ship.

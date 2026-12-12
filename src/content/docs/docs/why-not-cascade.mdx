@@ -1,0 +1,50 @@
+---
+title: Why not ON DELETE CASCADE
+description: What a database cascade does well, and what it cannot do when a user deletes their account.
+---
+
+`ON DELETE CASCADE` is a good tool. When a parent row is deleted, the database deletes the child rows that point to it. Many apps use it, and Sandprint works fine next to it.
+
+But "delete the user row and let cascades do the rest" is not account deletion. Here is what a cascade cannot do.
+
+## It can only delete
+
+A cascade has two choices: delete the child rows, or set their link to null. Real data needs more:
+
+| Data | What you need | Cascade? |
+|---|---|---|
+| Private notes | Delete | Yes |
+| Comments in a shared thread | Keep the comment, remove the name and text | No |
+| Invoices | Keep for tax, clear the phone and address | No |
+| A team workspace | Hand it to another admin | No |
+
+With a cascade, the comment thread loses replies and the invoices are gone, which can break the law in the other direction. With `SET NULL`, the name, email and phone stay in the row.
+
+## It can delete other people's data
+
+Cascades follow foreign keys, and foreign keys do not know who owns what. Delete a user who created a workspace, and the cascade can take the workspace, every project in it, and every other member's work with it.
+
+## It stops at your database
+
+A cascade cannot reach:
+
+- files in S3 or R2
+- the customer in Stripe
+- the person in PostHog
+- the contact in your email tool
+
+Those keep the user's data after the database forgets them.
+
+## It leaves no proof
+
+After a cascade, there is nothing to show what was deleted, what was kept and why, or that nothing was missed. If a user or a regulator asks, you can only say "we deleted the row".
+
+Sandprint gives a [signed receipt](/docs/guides/receipts/) with the count for every table and the state of every service.
+
+## It does not notice new tables
+
+Someone adds a table with an email column and forgets the foreign key, or picks `NO ACTION`. Nothing fails, and the data stays forever. [`sandprint check`](/docs/guides/ci/) fails the build when that happens.
+
+## Using both
+
+Keep the cascades you have. Sandprint sees them: `check` does not ask for a rule on a table that a cascade already cleans up from a table Sandprint deletes. Use rules for everything that needs more than a delete.

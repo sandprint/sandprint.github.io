@@ -1,0 +1,148 @@
+---
+title: TypeORM and NestJS
+description: Use Sandprint with TypeORM, on its own or inside a NestJS app.
+---
+
+import { Steps, Aside } from "@astrojs/starlight/components";
+
+<Steps>
+
+1. **Generate the config**
+
+    ```sh
+    npx sandprint init
+    ```
+
+    `init` finds your `DataSource` from your `typeorm` script or common paths, and reads your decorated entities with your project's own TypeScript, the same way your build does. To point to it yourself:
+
+    ```sh
+    npx sandprint init --data-source src/data-source.ts
+    ```
+
+    On TypeScript 7, build first and pass the built file: `--data-source dist/data-source.js`.
+
+2. **Add Sandprint's tables**
+
+    Print the SQL and put it in a migration:
+
+    ```sh
+    npx sandprint migrate                    # Postgres
+    npx sandprint migrate --dialect mysql
+    npx sandprint migrate --dialect sqlite
+    ```
+
+    ```ts title="src/migrations/1765500000000-Sandprint.ts"
+    import { MigrationInterface, QueryRunner } from "typeorm";
+    import { migrationSql } from "sandprint";
+
+    export class Sandprint1765500000000 implements MigrationInterface {
+      async up(queryRunner: QueryRunner) {
+        for (const statement of migrationSql("postgres").split(";").map((s) => s.trim()).filter(Boolean)) {
+          await queryRunner.query(statement);
+        }
+      }
+      async down(queryRunner: QueryRunner) {
+        await queryRunner.query("drop table sandprint_erased");
+        await queryRunner.query("drop table sandprint_jobs");
+        await queryRunner.query("drop table sandprint_receipts");
+      }
+    }
+    ```
+
+3. **Review the rules** and settle anything marked `decide`.
+
+</Steps>
+
+## A config
+
+```ts title="sandprint.config.ts"
+import { defineSandprint } from "sandprint";
+import { typeormAdapter, link, path } from "sandprint/typeorm";
+import { dataSource } from "./src/data-source";
+import { User, Session, Comment, Message, Chat } from "./src/entities";
+
+export const sandprint = defineSandprint({
+  db: typeormAdapter(dataSource),
+  user: { link: link(User, "id") },
+
+  tables: {
+    sessions: { link: link(Session, "user"), action: "delete" },
+    comments: {
+      link: link(Comment, "author"),
+      action: "anonymize",
+      fields: { body: "[deleted]" },
+    },
+    messages: { link: path(link(Message, "chat"), link(Chat, "user")), action: "delete" },
+    chats: { link: link(Chat, "user"), action: "delete", after: ["messages"] },
+  },
+
+  receipts: {
+    privateKey: process.env.SANDPRINT_PRIVATE_KEY!,
+    salt: process.env.SANDPRINT_SALT!,
+  },
+});
+```
+
+## Links in TypeORM
+
+`link(entity, column)` takes the entity class (or its name as a string) and a column or relation.
+
+- **Column:** `link(Session, "userId")`.
+- **Relation:** `link(Session, "user")`. Sandprint uses the relation's join column.
+- **Through other tables:** `path(link(Message, "chat"), link(Chat, "user"))` reads as "messages whose chat belongs to the user".
+
+## In NestJS
+
+Create Sandprint once, from the `DataSource` Nest injects, and provide it to the rest of your app.
+
+```ts title="src/privacy/sandprint.provider.ts"
+import { DataSource } from "typeorm";
+import { defineSandprint, type Sandprint } from "sandprint";
+import { typeormAdapter, link } from "sandprint/typeorm";
+import { User, Session } from "../entities";
+
+export const SANDPRINT = Symbol("SANDPRINT");
+
+export const sandprintProvider = {
+  provide: SANDPRINT,
+  inject: [DataSource],
+  useFactory: (dataSource: DataSource): Sandprint =>
+    defineSandprint({
+      db: typeormAdapter(dataSource),
+      user: { link: link(User, "id") },
+      tables: {
+        sessions: { link: link(Session, "user"), action: "delete" },
+      },
+      receipts: {
+        privateKey: process.env.SANDPRINT_PRIVATE_KEY!,
+        salt: process.env.SANDPRINT_SALT!,
+      },
+    }),
+};
+```
+
+```ts title="src/privacy/privacy.controller.ts"
+import { Controller, Delete, Get, Inject, Req } from "@nestjs/common";
+import type { Sandprint } from "sandprint";
+import { SANDPRINT } from "./sandprint.provider";
+
+@Controller("me")
+export class PrivacyController {
+  constructor(@Inject(SANDPRINT) private readonly sandprint: Sandprint) {}
+
+  @Get("export")
+  export(@Req() req: { user: { id: string } }) {
+    return this.sandprint.export(req.user.id);
+  }
+
+  @Delete()
+  async remove(@Req() req: { user: { id: string } }) {
+    const receipt = await this.sandprint.erase(req.user.id, { reason: "user deleted account" });
+    return { receiptId: receipt.id };
+  }
+}
+```
+
+<Aside>
+For the CLI commands that load your config (`check`, `status`, `resume`, `erased`, `replay`), keep a `sandprint.config.ts` that builds the same rules from a standalone `DataSource`. Share the `tables` object between the two files so they never drift apart.
+</Aside>

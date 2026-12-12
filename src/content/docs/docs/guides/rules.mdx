@@ -1,0 +1,111 @@
+---
+title: Write your rules
+description: Choose what happens to each table when a user is erased - delete, anonymize, keep or transfer.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+Every table that holds a user's data gets one rule. A rule says which column links the row to the user (`link`) and what to do with it (`action`).
+
+```ts
+tables: {
+  sessions: { link: t.sessions.userId, action: "delete" },
+}
+```
+
+## The four actions
+
+| Action | What happens | Good for |
+|---|---|---|
+| `delete` | The rows are deleted | Sessions, private notes, uploads, settings |
+| `anonymize` | The rows stay, and the fields you list are replaced | Comments or posts in a shared thread |
+| `keep` | The rows stay for a legal reason, and the fields you list are cleared | Invoices and orders kept for tax |
+| `transferOrDelete` | Each row is handed to another user, or deleted | Workspaces, teams and projects the user owns |
+
+### delete
+
+```ts
+notes: { link: t.notes.userId, action: "delete" },
+```
+
+Add `storage` to also delete the files the rows point to. See [Outside services](/docs/guides/services/#files-in-s3-or-r2).
+
+```ts
+files: {
+  link: t.files.ownerId,
+  action: "delete",
+  storage: s3({ bucket: "uploads", key: (row) => row.path as string }),
+},
+```
+
+### anonymize
+
+Use this when deleting the rows would break things for other people, like a reply thread where other users answered.
+
+```ts
+comments: {
+  link: t.comments.authorId,
+  action: "anonymize",
+  fields: { body: "[deleted]", authorName: "Deleted user" },
+},
+```
+
+`fields` sets each listed column to the value you give. The link column (`authorId` here) is also set to null, so nothing points back to the person. To keep the link, add `keepLink: true`, for example when the column cannot be null and you point it at a "deleted user" placeholder.
+
+<Aside type="caution">
+Anonymize only works if you list every column that can identify the person. Free text, like a comment body, can contain a name or email. Replace it, or `check` will tell you about columns that look personal.
+</Aside>
+
+### keep
+
+Use this when a law or contract says you must keep the record, like invoices.
+
+```ts
+invoices: {
+  link: t.invoices.userId,
+  action: "keep",
+  reason: "Tax law, 7 years",
+  strip: ["phone", "address"],
+},
+```
+
+- `reason` is required. It is written into the receipt, so an auditor can see why the rows stayed.
+- `strip` sets the listed columns to null. Clear anything the law does not need you to keep.
+- The link column is cleared too, unless you add `keepLink: true`.
+
+The data you keep still has to be deleted when the legal period ends. That is your own scheduled job; Sandprint does not track it.
+
+### transferOrDelete
+
+Use this for things other people also use. A `resolve` function decides for each row. See [Shared data and workspaces](/docs/guides/shared-data/).
+
+## Choosing between them
+
+Ask these questions for each table, in order:
+
+1. **Does a law or contract say to keep it?** Use `keep`, with the reason, and strip what you can.
+2. **Do other users depend on it?** For content in a shared space, use `anonymize`. For a space the user owns, use `transferOrDelete`.
+3. **Otherwise,** use `delete`.
+
+## Tables without a rule
+
+`init` writes a rule for every table linked to your users. Some tables you do not need a rule for:
+
+- **Rows deleted by your own `ON DELETE CASCADE`** from a table Sandprint deletes. `check` accepts these.
+- **Tables with no personal data**, like a lookup table.
+
+If `check` flags a table you have handled another way, say why in the config:
+
+```ts
+check: {
+  ignore: {
+    leads: "Marketing list, deleted by the CRM",
+    "audit_logs.ipAddress": "Security log, kept 1 year",
+  },
+},
+```
+
+## Next
+
+- [Linked and pointed-to rows](/docs/guides/links/): `path`, `after`, `from` and `user.clear`.
+- [Config reference](/docs/reference/config/): every option.

@@ -1,0 +1,135 @@
+---
+title: Outside services
+description: Remove the user from Stripe, S3 or R2, PostHog and Resend, with retries.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+A user's data often lives outside your database too. Sandprint ships connectors for common services, and you can [write your own](/docs/guides/custom-connector/).
+
+```ts
+import { stripe, posthog, resend, s3, manual } from "sandprint/connectors";
+```
+
+| Service | Erase | Export |
+|---|---|---|
+| [Stripe](#stripe) | Deletes the customer | Customer object |
+| [S3 and Cloudflare R2](#files-in-s3-or-r2) | Deletes the files | List of file keys |
+| [PostHog](#posthog) | Deletes the person and their events | Person object |
+| [Resend](#resend) | Deletes the contact | Contact object |
+| [Anything else](#manual-steps) | Adds a task to the receipt | No |
+
+## How services run
+
+Services run **after** the database transaction commits, because an outside call cannot be rolled back.
+
+1. During the erase, Sandprint saves one job per service in `sandprint_jobs`, with the user's id in that service (like a Stripe customer id).
+2. After the commit, it runs each job, trying up to 3 times.
+3. The result goes in the receipt: `confirmed`, `accepted`, `manual` or `failed`.
+4. If a service is down, the erase still succeeds. The job stays `failed`, and [`resume()`](/docs/reference/api/#resume) retries it later.
+
+A user who is not in a service (no Stripe customer id, say) is listed as `confirmed` with the note "user not linked to this service".
+
+## Stripe
+
+```ts
+services: [
+  stripe({
+    apiKey: process.env.STRIPE_SECRET_KEY!,
+    customerId: (user) => user.stripeCustomerId as string,
+  }),
+],
+```
+
+`customerId` reads the Stripe customer id from the user row. Sandprint deletes the customer.
+
+<Aside>
+Stripe keeps invoices and charges for its own legal reasons, even after the customer is deleted. To remove personal data from those too, use Stripe's redaction jobs. The receipt notes this.
+</Aside>
+
+## Files in S3 or R2
+
+Files are tied to rows, so the storage goes on a table rule, not in `services`:
+
+```sh
+npm install @aws-sdk/client-s3
+```
+
+```ts
+files: {
+  link: t.files.ownerId,
+  action: "delete",
+  storage: s3({
+    bucket: "uploads",
+    key: (row) => row.path as string,
+  }),
+},
+```
+
+Before deleting the rows, Sandprint collects each row's file key. After the commit, it deletes those files, 1,000 at a time.
+
+**Cloudflare R2** and other S3-compatible stores:
+
+```ts
+storage: s3({
+  bucket: "uploads",
+  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  credentials: {
+    accessKeyId: process.env.R2_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
+  },
+  key: (row) => row.key as string,
+}),
+```
+
+If your bucket has **versioning** on, add `allVersions: true`. Otherwise S3 only adds a delete marker and the old versions stay.
+
+For other storage, like a local folder or Google Cloud Storage, write a small [storage target](/docs/guides/custom-connector/#your-own-file-storage).
+
+## PostHog
+
+```ts
+posthog({
+  apiKey: process.env.POSTHOG_PERSONAL_API_KEY!,
+  projectId: "12345",
+  host: "https://eu.posthog.com", // default: https://us.posthog.com
+  distinctId: (user) => user.id as string,
+}),
+```
+
+Use a personal API key with permission to delete persons. Sandprint deletes the person with their events. PostHog removes events in a later batch, so the job is `accepted`, not `confirmed`.
+
+## Resend
+
+```ts
+resend({
+  apiKey: process.env.RESEND_API_KEY!,
+  audienceId: "aud_...", // optional
+  email: (user) => user.email as string, // default: user.email
+}),
+```
+
+Sandprint deletes the contact. Resend keeps logs of sent email until its own retention ends.
+
+## Manual steps
+
+For a service with no API, or one you handle by hand, add a manual task. It shows in the receipt as `manual`, with your instructions:
+
+```ts
+manual({
+  name: "zendesk",
+  instructions: "Delete the user in Zendesk: Customers > search by email > Delete",
+  identify: (user) => user.email as string,
+}),
+```
+
+## Changing the retries
+
+```ts
+defineSandprint({
+  // ...
+  retries: 5, // default 3
+});
+```
+
+Between tries Sandprint waits 200 ms, then 400 ms, 800 ms, and so on.

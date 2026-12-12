@@ -1,0 +1,56 @@
+---
+title: Try the demo
+description: Run a small Next.js app with better-auth and see Sandprint erase a user, with nothing to set up.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+The demo is a small Next.js app that uses better-auth, Drizzle and an in-process Postgres (PGlite). There is no database to install and no keys to create.
+
+<Steps>
+
+1. **Get the code and start it**
+
+    ```sh
+    git clone https://github.com/sandprint/sandprint.git
+    cd sandprint/examples/demo
+    npm install
+    npm run dev
+    ```
+
+    Open http://localhost:3000.
+
+2. **Create two accounts**
+
+    Sign up as Alice and add a note, a wall post, a file and an invoice. Then do the same as Bob, for example in a private window so both stay signed in.
+
+3. **Download Alice's data**
+
+    Sign in as Alice and click **Download my data**. The JSON file holds only her rows.
+
+4. **Delete Alice's account**
+
+    Type her password and click **Delete my account**. You land on her receipt, with the signature checked.
+
+5. **Look at the database**
+
+    Open the **Database** page. It shows every table.
+
+</Steps>
+
+## What you should see
+
+| Data | Rule | After the erase |
+|---|---|---|
+| Account, sessions | `delete` | Gone |
+| Notes | `delete` | Gone |
+| Files | `delete` with storage | Rows gone, and the files gone from disk |
+| Wall posts | `anonymize` | Still there, as "Deleted user" and "[deleted]", with no link to Alice |
+| Invoices | `keep`, strip address and phone | Still there for tax, with no user, address or phone |
+| Bob's data | none | Not touched |
+
+Sandprint's own tables show one receipt, one confirmed file job, and one hash in the erased list.
+
+To start over, run `npm run reset`.
+
+The config behind it is about 30 lines. Read it in [`examples/demo/src/sandprint.ts`](https://github.com/sandprint/sandprint/blob/main/examples/demo/src/sandprint.ts).

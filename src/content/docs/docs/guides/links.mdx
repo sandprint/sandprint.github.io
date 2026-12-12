@@ -1,0 +1,84 @@
+---
+title: Linked and pointed-to rows
+description: Rows linked through other tables, order between tables, rows the user points to, and matching by email.
+---
+
+import { Tabs, TabItem, Aside } from "@astrojs/starlight/components";
+
+Most tables have a column with the user's id. Some do not. This page covers the other cases. The examples use Drizzle; the [Prisma](/docs/guides/prisma/#links-in-prisma) and [TypeORM](/docs/guides/typeorm/#links-in-typeorm) pages show the same ideas in their syntax.
+
+## Rows linked through another table
+
+Messages belong to a chat, and the chat belongs to the user. `messages` has no `userId`. Use a path:
+
+<Tabs syncKey="orm">
+  <TabItem label="Drizzle">
+    ```ts
+    messages: { link: path(t.messages.chatId, t.chats.userId), action: "delete" },
+    ```
+  </TabItem>
+  <TabItem label="Prisma">
+    ```ts
+    Message: { link: link("Message", "chat.userId"), action: "delete" },
+    ```
+  </TabItem>
+  <TabItem label="TypeORM">
+    ```ts
+    messages: { link: path(link(Message, "chat"), link(Chat, "user")), action: "delete" },
+    ```
+  </TabItem>
+</Tabs>
+
+Paths can be as long as you need, for example reactions on messages in chats.
+
+## Order between tables
+
+Sandprint handles tables in the order you set with `after`. `init` writes it for you when one table is reached through another:
+
+```ts
+messages: { link: path(t.messages.chatId, t.chats.userId), action: "delete" },
+chats: { link: t.chats.userId, action: "delete", after: ["messages"] },
+```
+
+`after: ["messages"]` means "handle chats after messages". This matters: once the chats are gone, Sandprint can no longer find the messages through them. Tables with no `after` run in the order they appear in your config.
+
+If `after` rules form a loop, `defineSandprint` throws a `CycleError` that names the tables. If `after` names a table with no rule, it throws too.
+
+## Rows the user points to
+
+Sometimes the user row points to another row, like `users.avatarId` pointing to a row in `images`. The image has no user id. Use `from`:
+
+```ts
+avatars: { link: t.images.id, from: "avatarId", action: "delete" },
+```
+
+`from` names a field of the user row. Sandprint reads that value, then applies the rule to rows whose `link` matches it. These rules run after the user row is deleted, so the database does not block it.
+
+## Pointers that block the delete
+
+If the user row has a foreign key to a row you delete *before* the user, the database blocks it. For example `users.coverPhotoId` points to a photo the user owns, and photos are deleted by `ownerId`. List those columns in `user.clear`:
+
+```ts
+user: { link: t.users.id, clear: ["coverPhotoId"] },
+```
+
+Sandprint sets them to null first, inside the same transaction.
+
+## The user's email in other people's rows
+
+Some apps store a person by email, not by id. For example, the recipient of a document someone else sent. Match those rows with `from: "email"`:
+
+```ts
+recipientsByEmail: {
+  link: t.recipients.email,
+  from: "email",
+  action: "anonymize",
+  fields: { email: "deleted-user@invalid", name: "Deleted user" },
+},
+```
+
+This uses the same `from` as above: it reads `email` from the user row and finds rows where `recipients.email` equals it. `init` lists tables where this may be needed.
+
+<Aside>
+A `from` rule cannot be `transferOrDelete`.
+</Aside>

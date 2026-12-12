@@ -1,0 +1,111 @@
+---
+title: Config
+description: Every option of defineSandprint.
+---
+
+```ts
+import { defineSandprint } from "sandprint";
+
+export const sandprint = defineSandprint({
+  db,          // required
+  user,        // required
+  tables,      // required
+  receipts,    // required
+  services,
+  retries,
+  fetch,
+  check,
+});
+```
+
+`defineSandprint` checks the config when it runs and throws a [`ConfigError`](/docs/reference/errors/#configerror) if something is missing.
+
+## db
+
+**Required.** The adapter for your ORM.
+
+| ORM | Import | Value |
+|---|---|---|
+| Drizzle | `sandprint/drizzle` | `drizzleAdapter(db)` |
+| Prisma | `sandprint/prisma` | `prismaAdapter(prisma)` |
+| TypeORM | `sandprint/typeorm` | `typeormAdapter(dataSource)` |
+
+## user
+
+**Required.** Where your users live.
+
+| Option | Type | Description |
+|---|---|---|
+| `link` | link | The user table's id column, like `t.users.id`. |
+| `clear` | `string[]` | Columns of the user row to set to null before anything is deleted. For pointers to rows deleted before the user. See [Links](/docs/guides/links/#pointers-that-block-the-delete). |
+
+## tables
+
+**Required.** One rule per table, keyed by a name you choose. The name shows in receipts, previews and errors.
+
+### Options for every rule
+
+| Option | Type | Description |
+|---|---|---|
+| `link` | link | **Required.** The column that holds the user's id, or a [path](/docs/guides/links/#rows-linked-through-another-table) to it. |
+| `action` | `"delete"` \| `"anonymize"` \| `"keep"` \| `"transferOrDelete"` | **Required.** What to do. See [Write your rules](/docs/guides/rules/). |
+| `after` | `string[]` | Names of rules that must run before this one. |
+| `from` | `string` | A field of the user row. The rule matches rows where `link` equals that field's value, instead of the user's id. Runs after the user row is deleted. Not allowed with `transferOrDelete`. |
+
+### delete
+
+| Option | Type | Description |
+|---|---|---|
+| `storage` | `StorageTarget` | Files to delete for these rows, like [`s3()`](/docs/reference/connectors/#s3). |
+
+### anonymize
+
+| Option | Type | Description |
+|---|---|---|
+| `fields` | `Record<string, unknown>` | **Required.** Columns to set, and their new values. At least one. |
+| `keepLink` | `boolean` | Keep the link column. Default `false`: it is set to null. |
+
+### keep
+
+| Option | Type | Description |
+|---|---|---|
+| `reason` | `string` | **Required.** Why the rows stay. Written into the receipt. |
+| `strip` | `string[]` | Columns to set to null. |
+| `keepLink` | `boolean` | Keep the link column. Default `false`: it is set to null. |
+
+### transferOrDelete
+
+| Option | Type | Description |
+|---|---|---|
+| `resolve` | `({ row, userId, db }) => Promise<Outcome>` | **Required.** Runs once per row, in the transaction. Returns `{ transferTo: id }`, `"delete"` or `"needs_decision"`. `db` is your ORM's transaction. |
+| `key` | `string[]` | Columns that identify one row, for tables without a primary key. |
+
+## receipts
+
+**Required.**
+
+| Option | Type | Description |
+|---|---|---|
+| `privateKey` | `string` | **Required.** Ed25519 private key in PEM format, from `npx sandprint keygen`. |
+| `salt` | `string` | **Required.** Secret text mixed into user hashes. Never change it. |
+| `store` | `boolean` | Save receipts, jobs and the erased list in your database. Default `true`. With `false`, `erase` still works, but it cannot skip users erased before or retry services, and `status`, `resume` and `erased` throw. |
+
+## services
+
+`Connector[]`. Outside services to erase the user from. See [Outside services](/docs/guides/services/) and [Connectors](/docs/reference/connectors/).
+
+## retries
+
+`number`, default `3`. How many times to try each service or file job before marking it `failed`. Waits 200 ms, 400 ms, 800 ms and so on between tries.
+
+## fetch
+
+`typeof fetch`, default the global `fetch`. Given to connectors as `ctx.fetch`. Useful for tests or a proxy.
+
+## check
+
+Options for [`sandprint check`](/docs/guides/ci/).
+
+| Option | Type | Description |
+|---|---|---|
+| `ignore` | `Record<string, string>` | Tables (`"leads"`) or columns (`"audit_logs.ipAddress"`) for `check` to skip, each with a reason. |

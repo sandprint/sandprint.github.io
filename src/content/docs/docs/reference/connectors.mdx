@@ -1,0 +1,122 @@
+---
+title: Connectors
+description: Options for each built-in connector, and the Connector and StorageTarget interfaces.
+---
+
+```ts
+import { stripe, posthog, resend, s3, manual } from "sandprint/connectors";
+```
+
+For how they run, see [Outside services](/docs/guides/services/).
+
+## stripe
+
+```ts
+stripe(options: StripeOptions): Connector
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `apiKey` | `string` | **Required.** Stripe secret key. |
+| `customerId` | `(user) => string \| null` | **Required.** The user's Stripe customer id, from the user row. |
+
+**Erase:** deletes the customer. A customer that is already gone counts as `confirmed`.
+**Export:** the customer object.
+**Name:** `stripe`.
+
+## s3
+
+```ts
+s3(options: S3Options): StorageTarget
+```
+
+A storage target, for a table rule's `storage`. Needs `@aws-sdk/client-s3`.
+
+| Option | Type | Description |
+|---|---|---|
+| `bucket` | `string` | **Required.** The bucket name. |
+| `key` | `(row) => string \| null` | **Required.** The object key for a row. |
+| `region` | `string` | Default `"auto"`. |
+| `endpoint` | `string` | For R2, MinIO and other S3-compatible stores. |
+| `credentials` | `{ accessKeyId, secretAccessKey }` | Default: the AWS SDK's usual lookup. |
+| `allVersions` | `boolean` | Delete every version of each object. Use with versioned buckets. Default `false`. |
+| `name` | `string` | Default `"s3:<bucket>"`. |
+
+**Erase:** deletes the objects, 1,000 per request. Throws if any object fails.
+**Export:** the list of keys.
+
+## posthog
+
+```ts
+posthog(options: PostHogOptions): Connector
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `apiKey` | `string` | **Required.** A personal API key that can delete persons. |
+| `projectId` | `string` | **Required.** |
+| `distinctId` | `(user) => string \| null` | **Required.** The user's distinct id. |
+| `host` | `string` | Default `"https://us.posthog.com"`. Use `"https://eu.posthog.com"` or your own host. |
+
+**Erase:** deletes the person and their events. State `accepted`, since PostHog removes events later.
+**Export:** the person object.
+**Name:** `posthog`.
+
+## resend
+
+```ts
+resend(options: ResendOptions): Connector
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `apiKey` | `string` | **Required.** |
+| `audienceId` | `string` | The audience the contact is in. |
+| `email` | `(user) => string \| null` | Default: `user.email`. |
+
+**Erase:** deletes the contact.
+**Export:** the contact object.
+**Name:** `resend`.
+
+## manual
+
+```ts
+manual(options: ManualOptions): Connector
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `name` | `string` | **Required.** |
+| `instructions` | `string` | **Required.** What a person should do. Shown in the receipt. |
+| `identify` | `(user) => string \| null` | Default: `user.id`. |
+
+**Erase:** state `manual`, with your instructions as the note.
+
+## Connector
+
+```ts
+interface Connector {
+  name: string;
+  identify(user: Row): string | null | undefined;
+  erase(id: string, ctx: { fetch: typeof fetch }): Promise<ServiceResult>;
+  export?(id: string, ctx: { fetch: typeof fetch }): Promise<unknown>;
+}
+
+interface ServiceResult {
+  state: "confirmed" | "accepted" | "manual" | "failed";
+  ref?: string;
+  note?: string;
+}
+```
+
+## StorageTarget
+
+```ts
+interface StorageTarget {
+  name: string;
+  keys(rows: Row[]): string[];
+  erase(keys: string[]): Promise<ServiceResult>;
+}
+```
+
+See [Your own connector](/docs/guides/custom-connector/).

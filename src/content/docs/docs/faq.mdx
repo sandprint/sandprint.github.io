@@ -1,0 +1,56 @@
+---
+title: FAQ
+description: Common questions about Sandprint.
+---
+
+## Does Sandprint send my data anywhere?
+
+No. It runs inside your app, against your own database, and only calls the outside services you configure. There is no Sandprint server. Its tables hold hashes, counts and job states.
+
+## Is this legal advice?
+
+No. Sandprint is the tool that carries out your decisions. You decide what to keep, for how long, and why. Talk to a lawyer about your own duties.
+
+## Does it work with GDPR, CCPA and the app stores?
+
+Those rules ask you to delete a person's data when they ask, keep only what you must, and be able to show what you did. Sandprint helps with each part: complete deletion, `keep` with a reason, export, and a signed receipt. Whether you comply depends on your rules and your process.
+
+## What if something fails halfway?
+
+The database part runs in one transaction. If anything fails, it rolls back and nothing changes. Outside services run after the commit. If one fails, the erase still counts, the job is marked `failed`, and `resume()` retries it later.
+
+## What if erase is called twice?
+
+The second call finds the first receipt and returns it. Nothing runs twice.
+
+## Can I undo an erase?
+
+No. That is the point. Preview first with `preview()`, and try your rules on a copy of your data.
+
+## Does it scan text for personal data?
+
+No. It does not read inside a message body or a JSON column. Your rules decide which columns are cleared. `check` warns about columns whose names look personal, like `email` or `phone`.
+
+## Which databases and ORMs are supported?
+
+Drizzle, Prisma and TypeORM, on Postgres, MySQL and SQLite. NestJS works through TypeORM. better-auth has its own plugin. Kysely, MikroORM and Sequelize are not supported yet.
+
+## Which Node.js version?
+
+Node.js 22 or newer. It runs on servers, not in the browser or in edge runtimes.
+
+## How big a user can it handle?
+
+The whole database part runs in one transaction, so a very large user needs a transaction long enough to finish. Try it on a copy of production. Batched deletes for very large tables are planned.
+
+## Is it free?
+
+Yes. Sandprint is open source under the MIT license.
+
+## How do I report a security problem?
+
+Please do not open a public issue. Follow the steps in [SECURITY.md](https://github.com/sandprint/sandprint/blob/main/SECURITY.md).
+
+## Where do I ask questions or report bugs?
+
+Open an issue on [GitHub](https://github.com/sandprint/sandprint/issues).

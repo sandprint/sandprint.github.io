@@ -1,0 +1,53 @@
+---
+title: Data export
+description: Give users a copy of all their data, from the same config you use to erase.
+---
+
+Privacy laws also give people the right to a copy of their data. Sandprint uses the rules you already wrote to find it.
+
+```ts
+const data = await sandprint.export(userId);
+```
+
+It returns:
+
+```json
+{
+  "createdAt": "2026-12-12T11:40:00.822Z",
+  "tables": {
+    "user": [{ "id": "u_1", "email": "alice@example.com", "name": "Alice" }],
+    "sessions": [{ "id": "s_1", "userId": "u_1", "createdAt": "..." }],
+    "comments": [{ "id": 7, "authorId": "u_1", "body": "Nice post" }]
+  },
+  "services": {
+    "stripe": { "id": "cus_Q1...", "email": "alice@example.com" },
+    "s3:uploads": ["u_1/avatar.png", "u_1/cv.pdf"]
+  }
+}
+```
+
+- `tables` has every table in your config, with the rows linked to the user, including rows found through paths and `from`.
+- `services` has what each connector's `export` returns. A connector with no export shows `{ "available": false }`. A file store lists the file keys.
+
+## Serve it as a download
+
+```ts title="app/api/me/export/route.ts"
+export async function GET(request: Request) {
+  const user = await requireUser(request);
+  const data = await sandprint.export(user.id);
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: {
+      "Content-Type": "application/json",
+      "Content-Disposition": 'attachment; filename="my-data.json"',
+    },
+  });
+}
+```
+
+With better-auth, the plugin gives you this endpoint already. See [better-auth](/docs/guides/better-auth/#download-my-data).
+
+## Things to know
+
+- **The export holds everything.** Password hashes and tokens in tables like `account` and `session` are included as they are stored. Remove columns you do not want to hand out before sending the file.
+- **It is not signed.** The receipt is the proof of erase. The export is a copy of data.
+- **Files are listed, not bundled.** To give people their files, add download links for the keys in `services`.

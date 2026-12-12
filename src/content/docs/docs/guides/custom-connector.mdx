@@ -1,0 +1,84 @@
+---
+title: Your own connector
+description: Remove users from any service with defineConnector, or from any file store with a storage target.
+---
+
+## A service connector
+
+```ts title="src/my-crm.ts"
+import { defineConnector } from "sandprint";
+
+export const myCrm = defineConnector({
+  name: "my-crm",
+  identify: (user) => user.email as string,
+
+  async erase(email, ctx) {
+    const res = await ctx.fetch(`https://api.mycrm.com/contacts/${encodeURIComponent(email)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${process.env.MY_CRM_KEY}` },
+    });
+    if (res.status === 404) return { state: "confirmed", note: "contact not found" };
+    if (!res.ok) throw new Error(`my-crm responded ${res.status}`);
+    return { state: "confirmed" };
+  },
+
+  async export(email, ctx) {
+    const res = await ctx.fetch(`https://api.mycrm.com/contacts/${encodeURIComponent(email)}`, {
+      headers: { Authorization: `Bearer ${process.env.MY_CRM_KEY}` },
+    });
+    return res.ok ? res.json() : null;
+  },
+});
+```
+
+```ts title="sandprint.config.ts"
+services: [myCrm],
+```
+
+### The parts
+
+| Field | What it does |
+|---|---|
+| `name` | Shown in receipts and job lists. Keep it the same over time, since saved jobs find their connector by name. |
+| `identify(user)` | Returns the user's id in this service, from the user row. Return `null` if the user is not in it. |
+| `erase(id, ctx)` | Removes the user. Return a result, or throw to retry. |
+| `export(id, ctx)` | Optional. Returns the user's data in this service for [export](/docs/guides/export/). |
+
+Use `ctx.fetch` rather than the global `fetch`. It is the `fetch` from your config, which makes tests easy.
+
+### What erase returns
+
+```ts
+{ state: "confirmed", ref?: string, note?: string }
+```
+
+| State | Meaning |
+|---|---|
+| `confirmed` | Done. Also use it when the user was already gone (a 404). |
+| `accepted` | The service took the request and will finish later. |
+| `manual` | A person has to finish it. Put the steps in `note`. |
+
+**Throw on errors.** Sandprint catches the error, retries, and marks the job `failed` with the message if all tries fail. `resume()` tries again later.
+
+## Your own file storage
+
+For files, write a storage target and put it on a table rule's `storage`:
+
+```ts
+import type { StorageTarget } from "sandprint";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+
+const uploads: StorageTarget = {
+  name: "local uploads",
+  keys: (rows) => rows.map((row) => String(row.path)),
+  erase: async (paths) => {
+    for (const path of paths) await rm(join("uploads", path), { force: true });
+    return { state: "confirmed", note: `${paths.length} files deleted` };
+  },
+};
+```
+
+`keys(rows)` runs inside the transaction, before the rows are deleted. `erase(keys)` runs after the commit, with retries, like a service.
+
+The [demo app](/docs/demo/) uses exactly this for its uploads folder.

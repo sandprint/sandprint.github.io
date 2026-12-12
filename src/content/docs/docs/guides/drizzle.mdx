@@ -1,0 +1,116 @@
+---
+title: Drizzle
+description: Use Sandprint with Drizzle ORM on Postgres, MySQL or SQLite.
+---
+
+import { Steps, Tabs, TabItem, Aside } from "@astrojs/starlight/components";
+
+Sandprint works with any Drizzle database: Postgres (node-postgres, postgres.js, Neon, PGlite), MySQL and SQLite (better-sqlite3, libSQL, D1).
+
+<Steps>
+
+1. **Generate the config**
+
+    ```sh
+    npx sandprint init
+    ```
+
+    `init` finds your schema from `drizzle.config.ts`. If it cannot, point to it:
+
+    ```sh
+    npx sandprint init --schema src/db/schema.ts --db src/db/index.ts
+    ```
+
+    `--db` is the file that exports your Drizzle `db`. Use `--db-export` if the export is not called `db`.
+
+2. **Add Sandprint's tables to your schema**
+
+    <Tabs syncKey="dialect">
+      <TabItem label="Postgres">
+        ```ts title="src/db/schema.ts"
+        export * from "sandprint/drizzle/pg";
+        ```
+      </TabItem>
+      <TabItem label="MySQL">
+        ```ts title="src/db/schema.ts"
+        export * from "sandprint/drizzle/mysql";
+        ```
+      </TabItem>
+      <TabItem label="SQLite">
+        ```ts title="src/db/schema.ts"
+        export * from "sandprint/drizzle/sqlite";
+        ```
+      </TabItem>
+    </Tabs>
+
+    Then run your usual migration:
+
+    ```sh
+    npx drizzle-kit generate
+    npx drizzle-kit migrate
+    ```
+
+    This adds `sandprint_receipts`, `sandprint_jobs` and `sandprint_erased`.
+
+3. **Review the rules** and settle anything marked `decide`.
+
+</Steps>
+
+## A config
+
+```ts title="sandprint.config.ts"
+import { defineSandprint } from "sandprint";
+import { drizzleAdapter, path } from "sandprint/drizzle";
+import { db } from "./src/db";
+import * as t from "./src/db/schema";
+
+export const sandprint = defineSandprint({
+  db: drizzleAdapter(db),
+  user: { link: t.users.id },
+
+  tables: {
+    sessions: { link: t.sessions.userId, action: "delete" },
+    posts: { link: t.posts.authorId, action: "delete" },
+    comments: {
+      link: t.comments.authorId,
+      action: "anonymize",
+      fields: { body: "[deleted]" },
+    },
+    messages: { link: path(t.messages.chatId, t.chats.userId), action: "delete" },
+    chats: { link: t.chats.userId, action: "delete", after: ["messages"] },
+  },
+
+  receipts: {
+    privateKey: process.env.SANDPRINT_PRIVATE_KEY!,
+    salt: process.env.SANDPRINT_SALT!,
+  },
+});
+```
+
+## Links in Drizzle
+
+A `link` is a column object from your schema:
+
+- **Direct:** `t.sessions.userId` is a column that holds the user's id.
+- **Through other tables:** `path(t.messages.chatId, t.chats.userId)` reads as "messages whose chat belongs to the user". Add as many steps as you need. Each step is the column that points to the next table.
+
+The keys in `tables` are names you choose. They show up in receipts, previews and errors.
+
+<Aside>
+The table exports are named `sandprint_receipts`, `sandprint_jobs` and `sandprint_erased`, with snake_case fields. This matches what better-auth expects, so the same schema works for both.
+</Aside>
+
+## Transactions
+
+`erase` runs inside `db.transaction`. In a `transferOrDelete` rule, `resolve` gets the Drizzle transaction as `db`, so your queries see the same data:
+
+```ts
+resolve: async ({ row, userId, db: tx }) => {
+  const [admin] = await tx.select().from(t.members)
+    .where(and(eq(t.members.teamId, row.id as string), ne(t.members.userId, userId), eq(t.members.role, "admin")))
+    .limit(1);
+  return admin ? { transferTo: admin.userId } : "delete";
+},
+```
+
+Some drivers have no transactions, like the Neon HTTP driver. Use a driver that supports them, like the Neon serverless WebSocket driver, for the `db` you give Sandprint.

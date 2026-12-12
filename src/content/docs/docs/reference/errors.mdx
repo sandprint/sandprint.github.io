@@ -1,0 +1,71 @@
+---
+title: Errors
+description: Every error Sandprint throws, when, and what to do.
+---
+
+All errors are exported from `sandprint`, so you can check them with `instanceof`.
+
+```ts
+import { NeedsDecisionError, UserNotFoundError } from "sandprint";
+```
+
+When `erase` throws, **nothing was changed** in your database and no outside service was called.
+
+## ConfigError
+
+The config is missing something. Thrown by `defineSandprint` when your app starts.
+
+| Message | Fix |
+|---|---|
+| `receipts.privateKey is missing` | Run `npx sandprint keygen` and set `SANDPRINT_PRIVATE_KEY`. |
+| `receipts.salt is missing` | Set `SANDPRINT_SALT`. |
+| `table "x" has action "decide"` | Choose an action for that rule. |
+| `table "x" has no link` | Add `link`. |
+| `table "x" is kept but has no reason` | Add `reason`. |
+| `table "x" is anonymized but has no fields` | Add `fields`. |
+| `table "x" needs a resolve() function` | Add `resolve` to the `transferOrDelete` rule. |
+| `table "x" has from, which must name a field of the user row...` | `from` must be a string, and not on `transferOrDelete`. |
+| `status() needs receipts.store` | Turn the store back on and create the tables. |
+
+## UserNotFoundError
+
+No user row with that id. Thrown by `preview`, `erase` and `export`.
+
+If you call `erase` from a retry or a queue, this can mean the user is already gone some other way.
+
+## NeedsDecisionError
+
+A [`transferOrDelete`](/docs/guides/shared-data/) rule returned `"needs_decision"`.
+
+| Property | Type | Description |
+|---|---|---|
+| `table` | `string` | The rule name |
+| `row` | `Row` | The row that needs a decision |
+
+Ask the user to hand over or delete the shared thing, then try again.
+
+## VerificationError
+
+After applying every rule, rows were still linked to the user. The transaction was rolled back.
+
+| Property | Type | Description |
+|---|---|---|
+| `leftovers` | `{ table, rows }[]` | Where rows were left |
+
+This usually means two rules fight, or something outside Sandprint, like a database trigger, added rows during the erase. Run `preview` and look at the tables listed.
+
+## ReceiptNotFoundError
+
+`status` was called with an id that has no receipt.
+
+## CycleError
+
+`after` rules form a loop. `tables` lists the rules in it.
+
+## StoreMissingError
+
+Sandprint's tables do not exist yet. Create them, see [Sandprint's tables](/docs/reference/tables/).
+
+## Outside service failures
+
+These do not throw. The job is marked `failed`, with the error message in `lastError` and in the receipt's note. `resume()` retries it.

@@ -1,0 +1,72 @@
+---
+title: Check in CI
+description: Fail the build when a new table or column holds personal data with no rule.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+The real risk is not the first setup. It is the table someone adds six months later, with an email column and no rule. `sandprint check` catches it before it ships.
+
+```sh
+npx sandprint check
+```
+
+It reads your schema the same way `init` does, compares it with your config, and fails when:
+
+- a table is linked to users but has no rule
+- a table's rows belong to rows Sandprint deletes, but it has no rule and no `ON DELETE CASCADE`
+- a column that looks personal, like `email`, `phone`, `address`, `ip_address` or `date_of_birth`, would stay after erase
+- a column in `fields` or `strip`, or in `user.clear`, does not exist
+- a rule points to a table or column that is gone
+- a rule still says `decide`, or a `keep` rule has no reason
+
+Each problem shows the file and line:
+
+```txt
+sandprint.config.ts:24  invoices.billingEmail looks like personal data and stays after erase. Add it to strip, or add "invoices.billingEmail" to check.ignore with a reason
+sandprint.config.ts  audit_events links to users through actorId but has no rule. Add a rule, or add "audit_events" to check.ignore with a reason
+```
+
+## GitHub Actions
+
+```yaml title=".github/workflows/ci.yml"
+name: CI
+on: [push, pull_request]
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx sandprint check
+        env:
+          SANDPRINT_PRIVATE_KEY: ci-check-only
+          SANDPRINT_SALT: ci-check-only
+```
+
+In GitHub Actions, problems also show up as notes on the lines of the pull request.
+
+`check` does not connect to your database and does not need real keys. If your config reads keys or a database URL from the environment, set any value, like above.
+
+## When something is fine as it is
+
+If you have handled a table another way, or a column really should stay, say why:
+
+```ts
+check: {
+  ignore: {
+    leads: "Marketing list, deleted by the CRM",
+    "audit_logs.ipAddress": "Security log, kept 1 year",
+  },
+},
+```
+
+Use a table name to skip the whole table, or `table.column` for one column. A reason is required, so the next person knows why.
+
+<Aside type="tip">
+`check` finds personal columns by name. It cannot see inside free text or JSON columns. Look at those yourself when you write the rule.
+</Aside>

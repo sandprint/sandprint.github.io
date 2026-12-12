@@ -1,0 +1,69 @@
+---
+title: Going to production
+description: A checklist before you turn on Sandprint for real users.
+---
+
+Work through this list before real users can delete their accounts.
+
+## Keys and secrets
+
+- [ ] `SANDPRINT_PRIVATE_KEY` is set in production, and kept like any other secret.
+- [ ] `SANDPRINT_SALT` is a long random value, and you have a copy. **It must never change.**
+- [ ] The public key is saved somewhere you can find it, to check receipts.
+
+## Rules
+
+- [ ] Nothing says `decide` in the config.
+- [ ] Every `keep` rule has a real reason and strips what the law does not need.
+- [ ] Every `anonymize` rule replaces free text that could name the person.
+- [ ] Shared things, like workspaces, use `transferOrDelete`, and your app shows a clear message on a 409.
+- [ ] `npx sandprint check` passes, and runs in CI.
+
+## Try it on a copy
+
+- [ ] Run `preview` on a few real users in a copy of production, and read the summary.
+- [ ] Run `erase` on a test account that has data in every table, then look at the tables.
+- [ ] `verifyReceipt` returns `true` for that receipt with your public key.
+
+## Outside services
+
+- [ ] Each service's API key has the right permission to delete.
+- [ ] A scheduled job runs `npx sandprint resume`, for example once a day, so failed services get retried.
+- [ ] You watch for jobs that stay `failed`, and for `manual` tasks someone has to do.
+
+```yaml title=".github/workflows/sandprint-resume.yml"
+name: Sandprint resume
+on:
+  schedule:
+    - cron: "17 3 * * *"
+
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx sandprint resume
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SANDPRINT_PRIVATE_KEY: ${{ secrets.SANDPRINT_PRIVATE_KEY }}
+          SANDPRINT_SALT: ${{ secrets.SANDPRINT_SALT }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+```
+
+`resume` exits with code 1 while any job is still open, so a failing run is a signal to look.
+
+## Backups
+
+- [ ] Each backup also saves `npx sandprint erased`. See [Backups and restores](/docs/guides/backups/).
+
+## Large users
+
+The database part runs in one transaction. For a user with a very large number of rows, check how long `erase` takes on a copy of production, and that your database's transaction and statement timeouts allow it. Prisma's transaction gets 2 minutes.
+
+## What to tell users
+
+Say in your privacy policy what you delete, what you keep and why, and for how long. Your `keep` reasons are a good start. Sandprint is the tool, not legal advice.

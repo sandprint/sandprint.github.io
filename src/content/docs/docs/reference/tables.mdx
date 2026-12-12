@@ -1,0 +1,105 @@
+---
+title: Sandprint's tables
+description: The three tables Sandprint keeps in your database, and how to create them.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+Sandprint keeps three small tables in your own database. They hold hashes, counts and job states. The only outside id they hold is a service's id for the user, like a Stripe customer id, and only so a failed job can be retried.
+
+## Create them
+
+<Tabs syncKey="orm">
+  <TabItem label="Drizzle">
+    ```ts
+    export * from "sandprint/drizzle/pg"; // or /mysql, /sqlite
+    ```
+    Then `npx drizzle-kit generate` and `npx drizzle-kit migrate`.
+  </TabItem>
+  <TabItem label="Prisma">
+    ```sh
+    npx sandprint migrate --prisma
+    ```
+    Paste the models into `schema.prisma`, then `npx prisma migrate dev`.
+  </TabItem>
+  <TabItem label="better-auth">
+    ```sh
+    npx auth migrate
+    ```
+  </TabItem>
+  <TabItem label="SQL">
+    ```sh
+    npx sandprint migrate --dialect postgres   # or mysql, sqlite
+    ```
+  </TabItem>
+</Tabs>
+
+## sandprint_receipts
+
+One row per erase.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | varchar(255), primary key | Receipt id, `rcpt_...` |
+| `user_hash` | varchar(255), indexed | Salted hash of the user id |
+| `created_at` | varchar(40) | ISO date |
+| `receipt` | text | The signed receipt, as JSON |
+
+## sandprint_jobs
+
+One row per outside service or file store, per erase.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | varchar(255), primary key | `<receipt id>:<target>` |
+| `receipt_id` | varchar(255), indexed | The receipt |
+| `target` | varchar(255) | Connector or storage name |
+| `kind` | varchar(20) | `service` or `storage` |
+| `state` | varchar(20) | `pending`, `confirmed`, `accepted`, `manual` or `failed` |
+| `attempts` | integer | Tries so far |
+| `last_error` | text | Last error message |
+| `external_ref` | text | The user's id in that service, for retries |
+| `data` | text | For storage jobs, the file keys as JSON |
+| `updated_at` | varchar(40) | ISO date |
+
+## sandprint_erased
+
+One row per erased user. Save it with your [backups](/docs/guides/backups/).
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | varchar(255), primary key | Same as `user_hash` |
+| `user_hash` | varchar(255) | Salted hash of the user id |
+| `erased_at` | varchar(40) | ISO date |
+
+## Postgres SQL
+
+```sql
+create table if not exists sandprint_receipts (
+  id varchar(255) primary key,
+  user_hash varchar(255) not null,
+  created_at varchar(40) not null,
+  receipt text not null
+);
+create index if not exists sandprint_receipts_user_hash on sandprint_receipts (user_hash);
+
+create table if not exists sandprint_jobs (
+  id varchar(255) primary key,
+  receipt_id varchar(255) not null,
+  target varchar(255) not null,
+  kind varchar(20) not null,
+  state varchar(20) not null,
+  attempts integer not null,
+  last_error text,
+  external_ref text,
+  data text,
+  updated_at varchar(40) not null
+);
+create index if not exists sandprint_jobs_receipt on sandprint_jobs (receipt_id);
+
+create table if not exists sandprint_erased (
+  id varchar(255) primary key,
+  user_hash varchar(255) not null,
+  erased_at varchar(40) not null
+);
+```

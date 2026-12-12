@@ -1,0 +1,79 @@
+---
+title: Shared data and workspaces
+description: Hand over workspaces, teams and projects a user owns, or stop the erase until someone decides.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+When a user owns something other people use, like a workspace, deleting it hurts the others and keeping it ties it to a person who is gone. `transferOrDelete` lets your code decide, row by row.
+
+```ts
+workspaces: {
+  link: t.workspaces.ownerId,
+  action: "transferOrDelete",
+  resolve: async ({ row, userId, db }) => {
+    const admin = await findOtherAdmin(db, row.id, userId);
+    if (admin) return { transferTo: admin.id };
+    return (await hasOtherMembers(db, row.id, userId)) ? "needs_decision" : "delete";
+  },
+},
+```
+
+## What resolve returns
+
+| Return | What happens |
+|---|---|
+| `{ transferTo: id }` | The row's link column is set to that id. The row now belongs to that user. |
+| `"delete"` | The row is deleted. |
+| `"needs_decision"` | The whole erase stops with `NeedsDecisionError`, and nothing is changed. |
+
+`resolve` runs once for each row, inside the erase transaction. It gets:
+
+- `row`: the row, as your ORM returns it
+- `userId`: the id of the user being erased, as a string
+- `db`: your ORM's own transaction. Use it for your queries, so they see the same data and run in the same transaction.
+
+## Handling needs_decision
+
+`"needs_decision"` is for cases a program should not decide, like a team with members but no other admin. Catch the error and ask the user to sort it out first:
+
+```ts
+import { NeedsDecisionError } from "sandprint";
+
+try {
+  await sandprint.erase(userId);
+} catch (error) {
+  if (error instanceof NeedsDecisionError) {
+    return { status: 409, message: "Hand over or delete your team before deleting your account.", table: error.table };
+  }
+  throw error;
+}
+```
+
+With the [better-auth plugin](/docs/guides/better-auth/), this becomes a 409 response for you.
+
+## In the receipt
+
+Transferred rows show up as their own entry:
+
+```json
+{ "table": "workspaces", "action": "transferred", "rows": 1 },
+{ "table": "workspaces", "action": "delete", "rows": 2 }
+```
+
+## Tables without a primary key
+
+Sandprint updates or deletes each row by its primary key, including composite keys. If the table has no primary key, list the columns that identify a row with `key`:
+
+```ts
+memberships: {
+  link: t.memberships.userId,
+  action: "transferOrDelete",
+  key: ["teamId", "userId"],
+  resolve: async ({ row }) => "delete",
+},
+```
+
+<Aside type="tip">
+Rows *inside* a workspace that belong to the user, like their own comments, still need their own rules. Transferring the workspace does not touch them.
+</Aside>

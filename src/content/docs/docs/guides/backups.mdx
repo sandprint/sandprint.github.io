@@ -1,0 +1,56 @@
+---
+title: Backups and restores
+description: Make sure erased users stay erased after you restore a database backup.
+---
+
+import { Steps, Aside } from "@astrojs/starlight/components";
+
+When you restore an old backup, users who were erased since that backup come back. Sandprint keeps a list of erased users, as salted hashes only, so you can erase them again.
+
+<Steps>
+
+1. **Save the list with each backup**
+
+    ```sh
+    npx sandprint erased > erased.json
+    ```
+
+    Store `erased.json` next to the backup, or in a place the backup does not cover. It holds hashes and dates, no personal data:
+
+    ```json
+    [
+      { "userHash": "16e00c6cae2c128e...", "erasedAt": "2026-12-12T11:40:00.822Z" }
+    ]
+    ```
+
+2. **After a restore, erase them again**
+
+    ```sh
+    npx sandprint replay --from erased.json --since 2026-12-01
+    ```
+
+    `--since` is the date of the backup. Sandprint goes through the users in the restored database, hashes each id, and erases the ones on the list with the same rules as before.
+
+    ```txt
+    Erased 3 restored users again.
+    ```
+
+3. **Outside services, if needed**
+
+    Replay only touches the database by default, since services were already done the first time. If the restore also put people back in a service, add `--services`.
+
+</Steps>
+
+## Without the file
+
+If the restored database still has `sandprint_erased` from after the backup (for example, you restored only some tables), you can skip `--from`:
+
+```sh
+npx sandprint replay --since 2026-12-01
+```
+
+Usually the restore brings back an old `sandprint_erased` too, so the saved file is the safe choice. `replay --from` also adds the saved entries back into `sandprint_erased`.
+
+<Aside type="caution">
+Replay needs the same salt as the original erase. If the salt changed, the hashes do not match and nobody is found.
+</Aside>

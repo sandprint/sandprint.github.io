@@ -1,0 +1,124 @@
+---
+title: better-auth
+description: Erase every trace of a user when they delete their account in better-auth, with one plugin.
+---
+
+import { Steps, Aside } from "@astrojs/starlight/components";
+
+The better-auth plugin runs Sandprint every time a user is deleted, whether the user deletes their own account or an admin removes them. You do not call `erase` yourself.
+
+<Steps>
+
+1. **Generate the config**
+
+    ```sh
+    npx sandprint init
+    ```
+
+    `init` sees better-auth's tables, like `session`, `account` and `verification`, and writes rules for them along with your own tables.
+
+2. **Add the plugin**
+
+    ```ts title="src/auth.ts"
+    import { betterAuth } from "better-auth";
+    import { sandprint as sandprintPlugin } from "sandprint/better-auth";
+    import { sandprint } from "../sandprint.config";
+
+    export const auth = betterAuth({
+      // database, emailAndPassword, ...
+      user: { deleteUser: { enabled: true } },
+      plugins: [sandprintPlugin(sandprint)],
+    });
+    ```
+
+3. **Create Sandprint's tables with better-auth's CLI**
+
+    The plugin adds its tables to better-auth's schema, so better-auth's own CLI creates them:
+
+    ```sh
+    npx auth migrate     # Kysely, the built-in adapter
+    npx auth generate    # Drizzle or Prisma, then run your migration
+    ```
+
+    With Drizzle you can also `export * from "sandprint/drizzle/pg"` in your schema.
+
+4. **Add the client plugin** (optional)
+
+    ```ts title="src/auth-client.ts"
+    import { createAuthClient } from "better-auth/react";
+    import { sandprintClient } from "sandprint/better-auth/client";
+
+    export const authClient = createAuthClient({ plugins: [sandprintClient()] });
+    ```
+
+</Steps>
+
+## What happens on delete
+
+When better-auth is about to delete a user, the plugin calls `sandprint.erase` first, in its `user.delete.before` hook. This covers:
+
+- `authClient.deleteUser()`, including the email confirmation flow
+- `authClient.admin.removeUser()` from the admin plugin
+
+If the erase succeeds, better-auth goes on, and its response includes the receipt id:
+
+```json
+{ "success": true, "message": "User deleted", "sandprint": { "receiptId": "rcpt_..." } }
+```
+
+If a shared row needs a decision (a [`transferOrDelete`](/docs/guides/shared-data/) rule returned `"needs_decision"`), the delete stops with a **409** error and nothing is changed. Show the user what to do first, like handing over their workspace.
+
+## Download my data
+
+The plugin adds an export endpoint for the signed-in user:
+
+```ts
+const { data, error } = await authClient.sandprint.export();
+```
+
+On the server, call `auth.api.sandprintExport({ headers })`. Over HTTP it is:
+
+```txt
+POST /api/auth/sandprint/export
+```
+
+It returns the user's data from every table in your config, and from outside services that support export, as a JSON file.
+
+## Check a receipt later
+
+```ts
+const { data } = await authClient.sandprint.status({ query: { id: receiptId } });
+```
+
+```txt
+GET /api/auth/sandprint/status?id=rcpt_...
+```
+
+It returns whether every outside service is done, and the state of each one:
+
+```json
+{
+  "id": "rcpt_...",
+  "done": true,
+  "services": [{ "name": "stripe", "state": "confirmed", "updatedAt": "2026-12-12T11:41:47.002Z" }]
+}
+```
+
+This works after the account is gone, since it needs no session. It holds no personal data, and a receipt id is a random UUID that cannot be guessed.
+
+## Options
+
+```ts
+sandprintPlugin(sandprint, {
+  reason: "user deleted account",          // saved in the receipt
+  onReceipt: async (receipt) => { ... },    // send it to a log, an email, a webhook
+  export: true,                             // set false to turn off /sandprint/export
+  status: true,                             // set false to turn off /sandprint/status
+});
+```
+
+See the [plugin reference](/docs/reference/better-auth/) for every option.
+
+<Aside type="tip">
+Run the [demo app](/docs/demo/) to see the whole flow in a real better-auth app.
+</Aside>

@@ -1,0 +1,59 @@
+:root {
+  --sl-font: "Recursive", system-ui, sans-serif;
+  --sl-font-mono: "Recursive", ui-monospace, monospace;
+  --sl-content-width: 48rem;
+
+  --sl-color-accent-low: #10363b;
+  --sl-color-accent: #3a9ba3;
+  --sl-color-accent-high: #bfe3e5;
+  --sl-color-white: #f4f1ea;
+  --sl-color-gray-1: #e6e3da;
+  --sl-color-gray-2: #c9c7bf;
+  --sl-color-gray-3: #9aa5ad;
+  --sl-color-gray-4: #67747e;
+  --sl-color-gray-5: #3e5263;
+  --sl-color-gray-6: #1c3346;
+  --sl-color-black: #0f2130;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #d4e8e6;
+  --sl-color-accent: #1d6b73;
+  --sl-color-accent-high: #12464c;
+  --sl-color-white: #13283a;
+  --sl-color-gray-1: #1c3346;
+  --sl-color-gray-2: #3e5263;
+  --sl-color-gray-3: #5b6d7b;
+  --sl-color-gray-4: #8b98a2;
+  --sl-color-gray-5: #c4ae85;
+  --sl-color-gray-6: #e8dfcc;
+  --sl-color-gray-7: #f3eee3;
+  --sl-color-black: #fbf9f4;
+}
+
+.sl-markdown-content code:not(pre code) {
+  font-variation-settings: "MONO" 1;
+}
+
+.expressive-code pre,
+.expressive-code code {
+  font-variation-settings: "MONO" 1;
+}
+
+.site-title {
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3,
+h1#_top {
+  font-variation-settings: "CASL" 0.3;
+  letter-spacing: -0.015em;
+}
+
+.sl-markdown-content table {
+  display: table;
+  width: 100%;
+}

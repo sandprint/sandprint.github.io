@@ -1,0 +1,89 @@
+---
+title: better-auth plugin
+description: Options, endpoints and hooks of the sandprint/better-auth plugin.
+---
+
+```ts
+import { sandprint as sandprintPlugin } from "sandprint/better-auth";
+import { sandprintClient } from "sandprint/better-auth/client";
+```
+
+For setup, see the [better-auth guide](/docs/guides/better-auth/).
+
+## Server plugin
+
+```ts
+sandprintPlugin(instance: Sandprint, options?: SandprintPluginOptions)
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `reason` | `string` | `"user deleted account"` | Saved in each receipt. |
+| `onReceipt` | `(receipt) => void \| Promise<void>` | | Called after each erase, with the signed receipt. |
+| `export` | `boolean` | `true` | Set `false` to turn off the export endpoint. |
+| `status` | `boolean` | `true` | Set `false` to turn off the status endpoint. |
+
+### What it hooks into
+
+The plugin adds a `databaseHooks.user.delete.before` hook that calls `instance.erase(user.id)`. It runs for:
+
+- `POST /delete-user`
+- `GET /delete-user/callback` (email confirmation)
+- `POST /admin/remove-user` (admin plugin)
+
+After these routes succeed, it adds `sandprint: { receiptId }` to the JSON response.
+
+### Errors
+
+| Case | Response |
+|---|---|
+| A rule returned `"needs_decision"` | `409 CONFLICT`, nothing changed |
+| Any other error during erase | The error is thrown, better-auth returns 500, nothing changed |
+
+### Endpoints
+
+| Method and path | Auth | Returns |
+|---|---|---|
+| `POST /sandprint/export` | Signed in | The user's data as a JSON file (`my-data.json`) |
+| `GET /sandprint/status?id=<receipt id>` | None | `{ id, done, services: [{ name, state, updatedAt }] }` |
+
+Paths are under your better-auth base path, usually `/api/auth`. On the server they are `auth.api.sandprintExport` and `auth.api.sandprintStatus`.
+
+### Schema
+
+The plugin adds three models to better-auth's schema, so `npx auth migrate` and `npx auth generate` create them:
+
+| Model | Table |
+|---|---|
+| `sandprintReceipt` | `sandprint_receipts` |
+| `sandprintJob` | `sandprint_jobs` |
+| `sandprintErased` | `sandprint_erased` |
+
+They are the same tables as [`migrationSql`](/docs/reference/tables/) creates.
+
+## Client plugin
+
+```ts
+const authClient = createAuthClient({ plugins: [sandprintClient()] });
+
+await authClient.sandprint.export();
+await authClient.sandprint.status({ query: { id } });
+```
+
+Fully typed from the server plugin.
+
+## sandprintBeforeDelete
+
+If you set up better-auth's `databaseHooks` yourself, use the hook on its own:
+
+```ts
+import { sandprintBeforeDelete } from "sandprint/better-auth";
+
+betterAuth({
+  databaseHooks: {
+    user: { delete: { before: sandprintBeforeDelete(sandprint, { reason: "account deleted" }) } },
+  },
+});
+```
+
+It takes `reason` and `onReceipt`. It does not add endpoints, the receipt id in responses, or the 409 for `needs_decision`.

@@ -1,0 +1,75 @@
+---
+title: How it works
+description: What happens, step by step, when you call sandprint.erase(userId).
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+When you call `sandprint.erase(userId)`, Sandprint works in two phases: the database, then outside services.
+
+## 1. Check it was not done already
+
+Sandprint hashes the user id with your salt and looks for a receipt with that hash. If it finds one, it returns that receipt and stops. So calling `erase` twice for the same user is safe.
+
+## 2. Erase the database, in one transaction
+
+Everything in this phase runs in a single database transaction.
+
+1. **Load the user row.** If there is no user with that id, Sandprint throws [`UserNotFoundError`](/docs/reference/errors/).
+2. **Clear pointers on the user row.** Columns listed in `user.clear` are set to null, so the database does not block deleting the rows they point to.
+3. **Apply your rules, in order.** Tables run in the order set by `after`, so a child is handled before its parent (for example messages before chats). Each table gets its action: `delete`, `anonymize`, `keep` or `transferOrDelete`.
+4. **Delete the user row.**
+5. **Handle rows the user pointed to.** Rules with `from`, like a profile photo in `users.avatarId`, run after the user row is gone.
+6. **Verify.** Sandprint counts again. If any row that should be gone, or unlinked, is still linked to the user, it throws [`VerificationError`](/docs/reference/errors/) and the transaction rolls back.
+7. **Save the receipt and jobs.** The signed receipt, one job per outside service or file store, and the user's hash in the erased list are written in the same transaction.
+
+If anything fails in this phase, nothing changes. There is no half-deleted user.
+
+<Aside>
+A file store or service job is only saved, not run, inside the transaction. Files and outside services cannot be rolled back, so Sandprint only touches them once the database part is committed.
+</Aside>
+
+## 3. Call outside services
+
+After the commit, Sandprint runs each job: deleting files in S3, the customer in Stripe, the person in PostHog, and so on.
+
+- Each job is tried up to 3 times (you can change this with `retries`), waiting a little longer each time.
+- A job ends as `confirmed`, `accepted` (the service will finish later), `manual` (a person has to do it), or `failed`.
+- A failed job does not undo the erase. It stays in the database, and [`resume()`](/docs/reference/api/#resume) retries it later.
+
+## 4. Return the signed receipt
+
+The receipt lists each table, what was done and how many rows, and the state of each service. It is signed with your Ed25519 private key.
+
+```json
+{
+  "id": "rcpt_3aa223ea-aec6-4e10-9828-8f0c6ceed651",
+  "userHash": "324ba1738feb9c2b...",
+  "createdAt": "2026-12-12T11:41:46.270Z",
+  "tables": [
+    { "table": "sessions", "action": "delete", "rows": 2 },
+    { "table": "comments", "action": "anonymize", "rows": 14 },
+    { "table": "invoices", "action": "keep", "rows": 3, "reason": "Tax law, 7 years", "stripped": ["phone", "address"] },
+    { "table": "user", "action": "delete", "rows": 1 }
+  ],
+  "services": [
+    { "name": "stripe", "state": "confirmed", "ref": "cus_Q1..." },
+    { "name": "s3:uploads", "state": "confirmed", "note": "5 objects deleted" }
+  ],
+  "verified": true,
+  "version": "0.0.7",
+  "signature": "kq3L..."
+}
+```
+
+The receipt has no name, email or other personal data. The user appears only as a salted hash. See [Receipts and proof](/docs/guides/receipts/).
+
+## What Sandprint stores
+
+| Table | What it holds |
+|---|---|
+| `sandprint_receipts` | Each signed receipt, by user hash |
+| `sandprint_jobs` | Each outside service or file job and its state |
+| `sandprint_erased` | Hashes of erased users, for [backup restores](/docs/guides/backups/) |
+
+A service job keeps the user's id in that service, like a Stripe customer id, only so it can retry. See [Sandprint's tables](/docs/reference/tables/).

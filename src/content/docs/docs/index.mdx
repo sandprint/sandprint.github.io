@@ -1,0 +1,59 @@
+---
+title: Introduction
+description: Sandprint deletes a user's data from your whole app with one call, and returns a signed receipt as proof.
+---
+
+import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Sandprint deletes a user's data from your whole app with one call: every table, every file, every outside service. You get a signed receipt as proof.
+
+```ts
+const receipt = await sandprint.erase(userId);
+```
+
+It is a TypeScript library that runs inside your app, against your own database. It works with **Drizzle**, **Prisma** and **TypeORM**, on **Postgres**, **MySQL** and **SQLite**, and has a plugin for **better-auth**.
+
+## The problem
+
+Most apps delete one row in the `users` table and hope for the best. What is left behind:
+
+- sessions and tokens that still work
+- files in S3 that nobody can find again
+- the same person still in Stripe, PostHog or your email tool
+- comments and orders that still carry their name, email and phone
+
+A careless `ON DELETE CASCADE` can do the opposite and delete data that belongs to other users, like a whole team workspace.
+
+Privacy laws (GDPR, CCPA and others) and the Apple and Google app stores ask for real deletion. Doing it by hand is slow, easy to get wrong, and hard to prove.
+
+## What Sandprint does
+
+<CardGrid>
+  <Card title="Every table" icon="list-format">
+    Finds every row linked to the user, even through other tables, and deletes, anonymizes or keeps it by your rules.
+  </Card>
+  <Card title="All or nothing" icon="approve-check">
+    The database part runs in one transaction and is checked before it is saved. Nothing is half deleted.
+  </Card>
+  <Card title="Outside services" icon="external">
+    Removes the user from Stripe, S3 or R2, PostHog and Resend, and retries when a service is down.
+  </Card>
+  <Card title="Signed proof" icon="seti:lock">
+    Returns a receipt signed with your key. It holds counts only, never personal data.
+  </Card>
+</CardGrid>
+
+The same setup also **exports** a user's data, for "download my data" requests.
+
+## Who it is for
+
+Teams building a web or mobile app in TypeScript who need account deletion to be complete and provable, without writing and maintaining the cleanup code themselves.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard title="Quick start" description="Install Sandprint and erase a test user in about ten minutes." href="/docs/quick-start/" />
+  <LinkCard title="Try the demo" description="See an erase happen in a small app, with nothing to set up." href="/docs/demo/" />
+  <LinkCard title="How it works" description="What happens, step by step, when you call erase." href="/docs/how-it-works/" />
+  <LinkCard title="Why not ON DELETE CASCADE" description="What a cascade can and cannot do for you." href="/docs/why-not-cascade/" />
+</CardGrid>

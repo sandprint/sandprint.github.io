@@ -1,0 +1,128 @@
+---
+title: CLI
+description: Every sandprint command and option.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+```sh
+npx sandprint <command> [options]
+```
+
+| Command | What it does |
+|---|---|
+| [`init`](#init) | Write `sandprint.config.ts` from your schema |
+| [`check`](#check) | Fail when data has no rule |
+| [`migrate`](#migrate) | Print the SQL or Prisma models for Sandprint's tables |
+| [`keygen`](#keygen) | Create the keys that sign receipts |
+| [`verify`](#verify) | Check a receipt was not changed |
+| [`status`](#status) | Show a receipt and its service jobs |
+| [`resume`](#resume) | Retry service jobs that are pending or failed |
+| [`erased`](#erased) | Print the list of erased users |
+| [`replay`](#replay) | Erase again users who came back from a backup |
+
+Run `npx sandprint --help` to see this list in your terminal.
+
+## init
+
+```sh
+npx sandprint init [options]
+```
+
+Reads your Drizzle, Prisma or TypeORM schema and writes a config with a rule for every table linked to users. Rules it cannot decide are marked `decide`.
+
+| Option | Default | Description |
+|---|---|---|
+| `--orm <drizzle\|prisma\|typeorm>` | detected | Which ORM to read |
+| `--schema <path>` | from `drizzle.config`, `prisma.config` or `prisma/schema.prisma` | Drizzle schema file or folder (can repeat), or Prisma schema file or folder |
+| `--data-source <path>` | from your `typeorm` script or common paths | TypeORM `DataSource` file |
+| `--users <name>` | `users` or `user` | The users table |
+| `--db <path>` | detected | File that exports your db, Prisma client or `DataSource`, for the config's import |
+| `--db-export <name>` | `db`, `prisma`, or the `DataSource` export | Name of that export |
+| `--out <path>` | `sandprint.config.ts` | Where to write the config |
+| `--print` | | Print the config instead of writing it |
+| `--json` | | Print the analysis as JSON |
+| `--force` | | Replace an existing config |
+
+## check
+
+```sh
+npx sandprint check [options]
+```
+
+Compares your schema with your config. Exits with code 1 if anything is missing. See [Check in CI](/docs/guides/ci/).
+
+| Option | Default | Description |
+|---|---|---|
+| `--config <path>` | `sandprint.config.ts` | Your config |
+| `--orm`, `--schema`, `--data-source`, `--users` | as `init` | Same as `init`. The users table comes from your config. |
+
+## migrate
+
+```sh
+npx sandprint migrate [--dialect <postgres|mysql|sqlite>] [--prisma]
+```
+
+Prints the SQL that creates [Sandprint's tables](/docs/reference/tables/). With `--prisma`, prints Prisma models to paste into `schema.prisma` instead. Default dialect: `postgres`.
+
+## keygen
+
+```sh
+npx sandprint keygen
+```
+
+Prints a new Ed25519 private key and public key, in PEM format.
+
+## verify
+
+```sh
+npx sandprint verify <receipt.json> --key <public.pem>
+```
+
+Checks the receipt's signature. Prints `Valid` and exits with 0, or prints `Invalid` and exits with 1.
+
+## status
+
+```sh
+npx sandprint status <receipt id>
+```
+
+Prints the receipt and the state of each of its service jobs, as JSON.
+
+## resume
+
+```sh
+npx sandprint resume
+```
+
+Runs every service job that is pending or failed. Prints each receipt as `done` or `still open`. Exits with 1 while any job is still open.
+
+## erased
+
+```sh
+npx sandprint erased [--since <date>]
+```
+
+Prints the erased users list as JSON: hashes and dates. Save it with your backups.
+
+## replay
+
+```sh
+npx sandprint replay [--from <erased.json>] [--since <date>] [--services]
+```
+
+Erases again any user on the erased list who is back in the database.
+
+| Option | Description |
+|---|---|
+| `--from <file>` | The list saved by `sandprint erased`. Default: the list in your database. |
+| `--since <date>` | Only users erased on or after this date, usually the backup date. |
+| `--services` | Also call outside services again. |
+
+<Aside>
+`status`, `resume`, `erased` and `replay` load your config and connect to your database, so the environment needs your database settings and `SANDPRINT_PRIVATE_KEY`. All of them accept `--config <path>`.
+</Aside>
+
+## Loading your config
+
+The CLI loads `sandprint.config.ts` directly, with no build step. It understands TypeScript and TypeORM decorators. Use relative imports in the config and the files it imports; path aliases like `@/db` from `tsconfig.json` are not resolved.

@@ -1,0 +1,98 @@
+---
+title: Receipts and proof
+description: What a Sandprint receipt holds, how it is signed, and how anyone can check it.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Every erase returns a receipt. It is a record of what was done, signed with your private key, so it cannot be changed later without the signature breaking.
+
+## What is in a receipt
+
+| Field | Meaning |
+|---|---|
+| `id` | `rcpt_` and a random UUID |
+| `userHash` | SHA-256 of your salt and the user id. Not the id itself. |
+| `createdAt` | When the erase ran |
+| `reason` | The reason you passed to `erase`, if any |
+| `tables` | For each table: the action, the number of rows, and for `keep`, the reason and the cleared fields |
+| `services` | For each service and file store: its state, and a reference or note |
+| `verified` | `true` when Sandprint counted again after the erase and found nothing left |
+| `version` | The Sandprint version that made it |
+| `signature` | Ed25519 signature of all the fields above |
+
+There is no name, email or other personal data in it. You can keep receipts forever, and show them to an auditor or the user.
+
+## Signing
+
+Receipts are signed with Ed25519, a modern and fast signature scheme built into Node.js. Create your keys once:
+
+```sh
+npx sandprint keygen
+```
+
+- The **private key** signs receipts. Keep it in `SANDPRINT_PRIVATE_KEY`, like any other secret.
+- The **public key** checks receipts. It is safe to share.
+
+When outside services finish later, through `resume()`, the receipt is updated with their final state and signed again.
+
+## Checking a receipt
+
+<Steps>
+
+1. Save the receipt as JSON, from your own records or from the database:
+
+    ```sh
+    npx sandprint status rcpt_3aa223ea-... | jq .receipt > receipt.json
+    ```
+
+2. Check it with the public key:
+
+    ```sh
+    npx sandprint verify receipt.json --key public.pem
+    ```
+
+    ```txt
+    Valid: receipt rcpt_3aa223ea-... is signed and unchanged.
+    ```
+
+    If the receipt was changed, it prints `Invalid` and exits with code 1.
+
+</Steps>
+
+Or in code:
+
+```ts
+import { verifyReceipt } from "sandprint";
+
+const ok = verifyReceipt(receipt, publicKeyPem);
+```
+
+If anyone changes any field, even one row count, the check fails.
+
+## Proving a receipt belongs to a user
+
+The receipt holds a hash, not the user id. To show that a receipt is for a given user, hash their id with your salt and compare:
+
+```ts
+import { hashUserId } from "sandprint";
+
+hashUserId(userId, process.env.SANDPRINT_SALT!) === receipt.userHash;
+```
+
+Without the salt, nobody can work out which user a receipt is for.
+
+<Aside type="caution">
+Keep the salt secret and never change it. A new salt makes old receipts and the erased list impossible to match.
+</Aside>
+
+## Sending receipts somewhere
+
+Receipts are saved in `sandprint_receipts`. To also keep them elsewhere, like an audit log or a storage bucket, do it after `erase`:
+
+```ts
+const receipt = await sandprint.erase(userId);
+await auditLog.write("erasure", receipt);
+```
+
+With better-auth, use the plugin's `onReceipt` option.

@@ -1,0 +1,152 @@
+---
+title: API
+description: The methods of a Sandprint instance and the helpers exported by the package.
+---
+
+`defineSandprint(config)` returns an object with these methods.
+
+## preview
+
+```ts
+preview(userId: string | number): Promise<Plan>
+```
+
+Shows what `erase` would do, without changing anything.
+
+```ts
+const plan = await sandprint.preview(userId);
+plan.tables;   // [{ table: "sessions", action: "delete", rows: 2 }, ...]
+plan.services; // [{ name: "stripe", id: "cus_..." }, { name: "posthog", id: null }]
+plan.summary;  // a table as text, to log or print
+```
+
+Throws `UserNotFoundError` if there is no such user.
+
+## erase
+
+```ts
+erase(userId: string | number, options?: { reason?: string }): Promise<Receipt>
+```
+
+Erases the user from every table, then from outside services, and returns the signed [receipt](/docs/guides/receipts/).
+
+- If the user was erased before, returns the first receipt and does nothing else.
+- `reason` is saved in the receipt, like `"user deleted account"` or `"support ticket 4121"`.
+
+Throws:
+
+| Error | When | Changed anything? |
+|---|---|---|
+| `UserNotFoundError` | No user with this id | No |
+| `NeedsDecisionError` | A `transferOrDelete` rule returned `"needs_decision"` | No |
+| `VerificationError` | Rows were still linked after the erase | No |
+
+A failing outside service does not throw. Its state in the receipt is `failed`.
+
+## export
+
+```ts
+export(userId: string | number): Promise<ExportResult>
+```
+
+Returns the user's data from every table in the config and from each service with an export. See [Data export](/docs/guides/export/).
+
+```ts
+{
+  createdAt: string;
+  tables: Record<string, Row[]>;
+  services: Record<string, unknown>;
+}
+```
+
+## status
+
+```ts
+status(receiptId: string): Promise<ReceiptStatus>
+```
+
+Returns the latest receipt and the state of each service job.
+
+```ts
+{
+  receipt: Receipt;
+  done: boolean; // true when no job is pending or failed
+  services: { name: string; state: JobState; attempts: number; lastError: string | null; updatedAt: string }[];
+}
+```
+
+Throws `ReceiptNotFoundError` if there is no receipt with that id.
+
+## resume
+
+```ts
+resume(): Promise<ReceiptStatus[]>
+```
+
+Runs every service job that is `pending` or `failed`, updates and re-signs their receipts, and returns their status. Run it on a schedule.
+
+## erased
+
+```ts
+erased(since?: string): Promise<{ userHash: string; erasedAt: string }[]>
+```
+
+The list of erased users, as hashes, optionally from a date. Save it with your backups.
+
+## replay
+
+```ts
+replay(options?: {
+  since?: string;
+  from?: { userHash: string; erasedAt: string }[];
+  services?: boolean;
+}): Promise<{ userHash: string; tables: ReceiptPayload["tables"] }[]>
+```
+
+Erases again any user on the erased list who is back in the database, for example after a [backup restore](/docs/guides/backups/). Uses the list in the database, or `from`. Calls outside services again only with `services: true`.
+
+## config
+
+The config you passed in, read-only.
+
+## Helpers
+
+```ts
+import {
+  defineConnector,
+  generateSigningKeys,
+  verifyReceipt,
+  signReceipt,
+  hashUserId,
+  migrationSql,
+  prismaModels,
+  orderTables,
+  STORE_TABLES,
+  VERSION,
+} from "sandprint";
+```
+
+| Helper | What it does |
+|---|---|
+| `defineConnector(connector)` | Types a [custom connector](/docs/guides/custom-connector/). |
+| `generateSigningKeys()` | Returns `{ privateKey, publicKey }` as PEM strings. Same as `npx sandprint keygen`. |
+| `verifyReceipt(receipt, publicKeyPem)` | `true` if the receipt's signature is valid. |
+| `signReceipt(payload, privateKeyPem)` | Signs a receipt payload. Sandprint does this for you. |
+| `hashUserId(userId, salt)` | The `userHash` used in receipts and the erased list. |
+| `migrationSql(dialect)` | SQL for Sandprint's tables. `dialect` is `"postgres"`, `"mysql"` or `"sqlite"`. |
+| `prismaModels(provider)` | Prisma models for Sandprint's tables. `provider` is `"postgresql"`, `"mysql"` or `"sqlite"`. |
+| `orderTables(rules)` | The order rules run in, from their `after` lists. |
+| `STORE_TABLES` | The names of Sandprint's tables. |
+| `VERSION` | The package version. |
+
+## Types
+
+All types are exported from `sandprint`:
+
+```ts
+import type {
+  Sandprint, SandprintConfig, TableRule, Action, Row,
+  Receipt, ReceiptPayload, ReceiptStatus, Plan, ExportResult,
+  Connector, ConnectorContext, ServiceResult, StorageTarget, JobState,
+} from "sandprint";
+```

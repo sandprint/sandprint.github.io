@@ -1,0 +1,95 @@
+---
+title: Prisma
+description: Use Sandprint with Prisma on Postgres, MySQL or SQLite.
+---
+
+import { Steps, Aside } from "@astrojs/starlight/components";
+
+<Steps>
+
+1. **Generate the config**
+
+    ```sh
+    npx sandprint init
+    ```
+
+    `init` finds your schema from `prisma.config.ts` or `prisma/schema.prisma`, including split schema folders. To point to it yourself:
+
+    ```sh
+    npx sandprint init --schema prisma/schema.prisma --db src/lib/prisma.ts --db-export prisma
+    ```
+
+2. **Add Sandprint's tables**
+
+    Print the models and paste them into your schema:
+
+    ```sh
+    npx sandprint migrate --prisma                    # Postgres
+    npx sandprint migrate --prisma --dialect mysql
+    npx sandprint migrate --prisma --dialect sqlite
+    ```
+
+    Then migrate:
+
+    ```sh
+    npx prisma migrate dev --name sandprint
+    ```
+
+3. **Review the rules** and settle anything marked `decide`.
+
+</Steps>
+
+## A config
+
+```ts title="sandprint.config.ts"
+import { defineSandprint } from "sandprint";
+import { prismaAdapter, link } from "sandprint/prisma";
+import { prisma } from "./src/lib/prisma";
+
+export const sandprint = defineSandprint({
+  db: prismaAdapter(prisma),
+  user: { link: link("User", "id") },
+
+  tables: {
+    Session: { link: link("Session", "userId"), action: "delete" },
+    Post: { link: link("Post", "authorId"), action: "delete" },
+    Comment: {
+      link: link("Comment", "authorId"),
+      action: "anonymize",
+      fields: { body: "[deleted]" },
+    },
+    Message: { link: link("Message", "chat.userId"), action: "delete" },
+    Chat: { link: link("Chat", "userId"), action: "delete", after: ["Message"] },
+  },
+
+  receipts: {
+    privateKey: process.env.SANDPRINT_PRIVATE_KEY!,
+    salt: process.env.SANDPRINT_SALT!,
+  },
+});
+```
+
+## Links in Prisma
+
+`link(model, field)` takes the model name and a field, as written in `schema.prisma`.
+
+- **Direct:** `link("Session", "userId")`.
+- **Through relations:** join relation fields with dots. `link("Message", "chat.userId")` reads as "messages whose `chat` relation has this `userId`". You can go deeper, like `"chat.team.ownerId"`.
+
+## Transactions
+
+`erase` runs in an interactive transaction (`prisma.$transaction(async (tx) => ...)`) with a 2 minute timeout, so large users have time to finish. In a `transferOrDelete` rule, `resolve` gets that transaction client as `db`:
+
+```ts
+resolve: async ({ row, userId, db }) => {
+  const tx = db as Prisma.TransactionClient;
+  const admin = await tx.member.findFirst({
+    where: { teamId: row.id as string, role: "admin", userId: { not: userId } },
+  });
+  return admin ? { transferTo: admin.userId } : "delete";
+},
+```
+
+<Aside>
+If you use Prisma Accelerate or another setup without interactive transactions, give Sandprint a client that connects to the database directly.
+</Aside>
