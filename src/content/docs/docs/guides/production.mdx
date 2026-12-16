@@ -16,8 +16,17 @@ Work through this list before real users can delete their accounts.
 - [ ] Nothing says `decide` in the config.
 - [ ] Every `keep` rule has a real reason and strips what the law does not need.
 - [ ] Every `anonymize` rule replaces free text that could name the person.
-- [ ] Shared things, like workspaces, use `transferOrDelete`, and your app shows a clear message on a 409.
+- [ ] Shared things, like workspaces, use `transferOrDelete`, and your app shows a clear message when the preview is blocked or the delete returns 409.
+- [ ] `resolve()` in each `transferOrDelete` rule only reads. `preview` runs it too.
+- [ ] Rules that users see have a plain `label`, like `"Messages"`.
 - [ ] `npx sandprint check` passes, and runs in CI.
+
+## Confirmation
+
+- [ ] Your delete screen shows the preview, and sends its token with the delete request.
+- [ ] Admin tools and support scripts preview the user first, and pass that token. `npx sandprint erase <user id>` does this for you.
+- [ ] Jobs with no person involved preview right before they erase.
+- [ ] `user.show` lists the columns that tell operators who a user is, like `email`.
 
 ## Try it on a copy
 

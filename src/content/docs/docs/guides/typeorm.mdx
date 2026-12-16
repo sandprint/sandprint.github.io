@@ -122,7 +122,7 @@ export const sandprintProvider = {
 ```
 
 ```ts title="src/privacy/privacy.controller.ts"
-import { Controller, Delete, Get, Inject, Req } from "@nestjs/common";
+import { Controller, Delete, Get, Headers, Inject, Req } from "@nestjs/common";
 import type { Sandprint } from "sandprint";
 import { SANDPRINT } from "./sandprint.provider";
 
@@ -135,14 +135,20 @@ export class PrivacyController {
     return this.sandprint.export(req.user.id);
   }
 
+  @Get("delete")
+  async preview(@Req() req: { user: { id: string } }) {
+    const { tables, token, expiresAt } = await this.sandprint.preview(req.user.id);
+    return { tables: tables.filter((t) => t.rows > 0).map(({ label, action, rows, reason }) => ({ label, action, rows, reason })), token, expiresAt };
+  }
+
   @Delete()
-  async remove(@Req() req: { user: { id: string } }) {
-    const receipt = await this.sandprint.erase(req.user.id, { reason: "user deleted account" });
+  async remove(@Req() req: { user: { id: string } }, @Headers("x-sandprint-confirm") token: string) {
+    const receipt = await this.sandprint.erase(req.user.id, { reason: "user deleted account", confirm: token });
     return { receiptId: receipt.id };
   }
 }
 ```
 
 <Aside>
-For the CLI commands that load your config (`check`, `status`, `resume`, `erased`, `replay`), keep a `sandprint.config.ts` that builds the same rules from a standalone `DataSource`. Share the `tables` object between the two files so they never drift apart.
+For the CLI commands that load your config (`check`, `preview`, `erase`, `status`, `resume`, `erased`, `replay`), keep a `sandprint.config.ts` that builds the same rules from a standalone `DataSource`. Share the `tables` object between the two files so they never drift apart.
 </Aside>

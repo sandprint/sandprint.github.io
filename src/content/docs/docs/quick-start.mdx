@@ -117,20 +117,25 @@ This page takes you from nothing to a working erase on a test user. It takes abo
     const plan = await sandprint.preview(testUserId);
     console.log(plan.summary);
 
-    const receipt = await sandprint.erase(testUserId);
+    const receipt = await sandprint.erase(testUserId, { confirm: plan.token });
     console.log(receipt);
     ```
 
-    `preview` changes nothing. It prints what `erase` would do to each table and service:
+    `preview` changes nothing. Its summary shows who the user is and what `erase` would do to each table and service:
 
     ```txt
+    User: id u_123
     sessions       2 rows  delete
-    comments      14 rows  anonymize
-    invoices       3 rows  keep
-    files          5 rows  delete
+    comments      14 rows  anonymize  clears body, authorName
+    invoices       3 rows  keep  Tax law, 7 years. clears phone
+    files          5 rows  delete  5 files
     user           1 rows  delete
     stripe          found  erase
     ```
+
+    It also returns a token. `erase` needs it, so nothing is erased without a preview first. The token is for this user only and works for 15 minutes.
+
+    From the terminal, `npx sandprint erase <user id>` shows the same preview and asks you to type the user id.
 
 6. **Add the check to CI**
 

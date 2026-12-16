@@ -53,12 +53,57 @@ The better-auth plugin runs Sandprint every time a user is deleted, whether the 
 
 </Steps>
 
+## Show what will happen, then delete
+
+Before deleting, show the signed-in user what will happen to their data:
+
+```ts
+const { data: plan } = await authClient.sandprint.preview();
+```
+
+```json
+{
+  "items": [
+    { "label": "Messages", "action": "delete", "rows": 12 },
+    { "label": "Invoices", "action": "keep", "rows": 3, "reason": "Tax law, 7 years" },
+    { "label": "Other account data", "action": "delete", "rows": 4 }
+  ],
+  "services": ["stripe"],
+  "blocked": [],
+  "token": "eyJ...",
+  "expiresAt": "2026-12-16T12:15:00.000Z"
+}
+```
+
+It holds plain labels, counts, reasons and service names only: no ids, no row contents and no table names. Give your rules a [`label`](/docs/reference/config/#options-for-every-rule). Rules without one are grouped as "Other account data".
+
+Then delete with the token in the `x-sandprint-confirm` header, along with what better-auth asks for, like the password:
+
+```ts
+if (plan?.token) {
+  await authClient.deleteUser({ password, fetchOptions: { headers: { "x-sandprint-confirm": plan.token } } });
+}
+```
+
+One screen is enough: the preview, the password, and one button named for what it does, like **Delete my account and data**.
+
+The token is for this user only and works for 15 minutes. Without a valid one, the request stops with a **403**, and nothing is deleted or sent.
+
+On the server, call `auth.api.sandprintPreview({ headers })`, then `auth.api.deleteUser({ body, headers })` with the header added. Over HTTP it is:
+
+```txt
+GET /api/auth/sandprint/preview
+```
+
+If your frontend calls better-auth from another origin, allow the `x-sandprint-confirm` header in your CORS settings.
+
 ## What happens on delete
 
 When better-auth is about to delete a user, the plugin calls `sandprint.erase` first, in its `user.delete.before` hook. This covers:
 
-- `authClient.deleteUser()`, including the email confirmation flow
-- `authClient.admin.removeUser()` from the admin plugin
+- `authClient.deleteUser()`, with the token. With better-auth's email confirmation, the token is checked before the email is sent. The link in the email then deletes, or your own page calls `authClient.deleteUser({ token })` with better-auth's token, with no Sandprint token needed.
+- `authClient.admin.removeUser()` from the admin plugin, with a token for that user. Get it on your server with `sandprint.preview(userId)`, or with `npx sandprint preview <user id>`.
+- Users better-auth deletes on its own, like the guest the anonymous plugin removes after sign-up. The plugin previews and erases them without a token.
 
 If the erase succeeds, better-auth goes on, and its response includes the receipt id:
 
@@ -66,7 +111,7 @@ If the erase succeeds, better-auth goes on, and its response includes the receip
 { "success": true, "message": "User deleted", "sandprint": { "receiptId": "rcpt_..." } }
 ```
 
-If a shared row needs a decision (a [`transferOrDelete`](/docs/guides/shared-data/) rule returned `"needs_decision"`), the delete stops with a **409** error and nothing is changed. Show the user what to do first, like handing over their workspace.
+If a shared row needs a decision (a [`transferOrDelete`](/docs/guides/shared-data/) rule returned `"needs_decision"`), the preview lists it in `blocked` and gives no token. Show the user what to do first, like handing over their workspace. If it happens after the preview, the delete stops with a **409** error and nothing is changed.
 
 ## Download my data
 

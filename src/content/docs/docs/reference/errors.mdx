@@ -27,6 +27,20 @@ The config is missing something. Thrown by `defineSandprint` when your app start
 | `table "x" has from, which must name a field of the user row...` | `from` must be a string, and not on `transferOrDelete`. |
 | `status() needs receipts.store` | Turn the store back on and create the tables. |
 
+## ConfirmationError
+
+`erase` got no valid token from `preview`. Thrown before anything else is checked or changed.
+
+| `code` | When | Fix |
+|---|---|---|
+| `"missing"` | No token, or `null` because the preview was blocked | Call `preview` and pass its `token`. |
+| `"invalid"` | The token was changed, or made with another key | Call `preview` again. |
+| `"user"` | The token is for another user | Preview the user you erase. |
+| `"expired"` | The token is more than 15 minutes old | Call `preview` again. |
+| `"rules"` | Your rules changed since the preview | Call `preview` again, and show the new result. |
+
+The [better-auth plugin](/docs/reference/better-auth/) answers it with a **403**.
+
 ## UserNotFoundError
 
 No user row with that id. Thrown by `preview`, `erase` and `export`.

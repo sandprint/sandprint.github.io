@@ -14,6 +14,7 @@ Every erase returns a receipt. It is a record of what was done, signed with your
 | `id` | `rcpt_` and a random UUID |
 | `userHash` | SHA-256 of your salt and the user id. Not the id itself. |
 | `createdAt` | When the erase ran |
+| `previewedAt` | When the preview that confirmed it was made |
 | `reason` | The reason you passed to `erase`, if any |
 | `tables` | For each table: the action, the number of rows, and for `keep`, the reason and the cleared fields |
 | `services` | For each service and file store: its state, and a reference or note |
@@ -91,7 +92,7 @@ Keep the salt secret and never change it. A new salt makes old receipts and the 
 Receipts are saved in `sandprint_receipts`. To also keep them elsewhere, like an audit log or a storage bucket, do it after `erase`:
 
 ```ts
-const receipt = await sandprint.erase(userId);
+const receipt = await sandprint.erase(userId, { confirm: token });
 await auditLog.write("erasure", receipt);
 ```
 
