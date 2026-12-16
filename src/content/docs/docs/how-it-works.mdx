@@ -7,9 +7,9 @@ import { Aside } from "@astrojs/starlight/components";
 
 When you call `sandprint.erase(userId)`, Sandprint works in two phases: the database, then outside services.
 
-## 1. Check that it was not done already, and the token
+## 1. Check that it was not done already, then the token
 
-Sandprint hashes the user id with your salt and looks for a receipt with that hash. If it finds one, it returns that receipt and stops. So calling `erase` twice for the same user is safe.
+Sandprint hashes the user id with your salt and looks for a receipt with that hash. If it finds one, it returns that receipt and stops. So a retry is always safe, even after the token expired.
 
 Then it checks the token from `preview`: made with your key, for this user, less than 15 minutes old, and with the same rules. If not, it throws [`ConfirmationError`](/docs/reference/errors/#confirmationerror) and changes nothing.
 

@@ -35,7 +35,7 @@ The plugin adds a `databaseHooks.user.delete.before` hook that calls `instance.e
 | `POST /delete-user` with better-auth's email `token` in the body (your own delete page) | None needed, as for the email link. better-auth checks its token first, and it only exists after a checked `POST /delete-user`. |
 | Anything else that deletes a user, like the anonymous plugin | None needed, as for the email link |
 
-For the two `POST` routes, a `hooks.before` checks the token first, except when `POST /delete-user` carries better-auth's email token. Without a valid one, the request stops with a 403 before better-auth does anything, including sending the deletion email. The token travels in a header because better-auth drops body fields it does not know before the delete hook runs.
+For the two `POST` routes, a `hooks.before` checks the token first, except when `POST /delete-user` carries better-auth's email token. Without a valid one, the request stops with a 403 before better-auth does anything, including sending the deletion email. A header with `skip` is refused the same way. The token travels in a header because better-auth drops body fields it does not know before the delete hook runs.
 
 After `/delete-user`, `/delete-user/callback` and `/admin/remove-user` succeed, it adds `sandprint: { receiptId }` to the JSON response.
 

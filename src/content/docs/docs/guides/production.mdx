@@ -25,7 +25,7 @@ Work through this list before real users can delete their accounts.
 
 - [ ] Your delete screen shows the preview, and sends its token with the delete request.
 - [ ] Admin tools and support scripts preview the user first, and pass that token. `npx sandprint erase <user id>` does this for you.
-- [ ] Jobs with no person involved preview right before they erase.
+- [ ] Jobs with no person involved preview right before they erase. Use `confirm: "skip"` only where that is not possible, and never with a value that comes from a request.
 - [ ] `user.show` lists the columns that tell operators who a user is, like `email`.
 
 ## Try it on a copy

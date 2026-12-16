@@ -36,19 +36,21 @@ Each item in `tables` can also have:
 
 To know what happens to each shared row, `preview` runs the `resolve()` of each `transferOrDelete` rule, outside a transaction. So `resolve()` must only read. Rows that need a decision go in `blocked`, and there is no token until they are sorted out.
 
+`preview` counts rows for every table, all at the same time. For `transferOrDelete` tables and tables with `storage`, it also reads the user's rows, because `resolve()` and the storage `keys()` need them. It skips that read when the user has no rows there. For a user with very many such rows, a preview takes longer.
+
 Throws `UserNotFoundError` if there is no such user.
 
 ## erase
 
 ```ts
-erase(userId: string | number, options: { confirm: string | null; reason?: string }): Promise<Receipt>
+erase(userId: string | number, options: { confirm: string | null | "skip"; reason?: string }): Promise<Receipt>
 ```
 
 Erases the user from every table, then from outside services, and returns the signed [receipt](/docs/guides/receipts/).
 
-- `confirm` is the token from `preview` for this user. It is required.
+- `confirm` is the token from `preview` for this user, or `"skip"`. It is required.
 - `reason` is saved in the receipt, like `"user deleted account"` or `"support ticket 4121"`.
-- If the user was erased before, returns the first receipt and does nothing else. No token is needed for that.
+- Called again for a user who is already erased, it returns the first receipt and does nothing else. This works with any token, or none, so retries are safe.
 
 Show the preview to the person who decides, then pass its token. Code with no person involved, like a scheduled job, previews right before:
 
@@ -56,12 +58,20 @@ Show the preview to the person who decides, then pass its token. Code with no pe
 const receipt = await sandprint.erase(userId, { confirm: (await sandprint.preview(userId)).token });
 ```
 
+If a job can't use a preview, pass `confirm: "skip"`. The receipt then has `skippedPreview: true`, and that is part of the signature, so anyone who checks the receipt can see no preview was confirmed. Rows that need a decision still stop the erase.
+
+```ts
+const receipt = await sandprint.erase(userId, { confirm: "skip", reason: "account closed 30 days ago" });
+```
+
+Only write `"skip"` in your own code. Never take it from a request, a form or a header. The better-auth plugin and the CLI refuse it.
+
 The token is refused, and nothing is changed, when:
 
 - it is missing, or was not made by `preview` with your key
 - it is for another user
 - it is more than 15 minutes old
-- your rules changed since the preview: tables, actions, reasons, `fields`, `strip`, `from`, `keepLink`, `storage` or service names
+- your rules changed since the preview: tables, links, actions, `after`, `key`, reasons, `fields`, `strip`, `from`, `keepLink`, `storage`, service names, or the `user` link and `clear`
 
 Rows added after the preview, like a new session, are still erased. The receipt's `previewedAt` says when the confirmed preview was made.
 

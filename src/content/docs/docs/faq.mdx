@@ -21,7 +21,7 @@ The database part runs in one transaction. If anything fails, it rolls back and 
 
 ## What if erase is called twice?
 
-The second call finds the first receipt and returns it, without needing a new token. Nothing runs twice.
+The second call finds the first receipt and returns it, even if the token has expired. Nothing runs twice.
 
 ## Can I undo an erase?
 
