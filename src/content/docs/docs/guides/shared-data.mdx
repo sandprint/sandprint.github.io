@@ -27,7 +27,7 @@ workspaces: {
 | `"delete"` | The row is deleted. |
 | `"needs_decision"` | The whole erase stops with `NeedsDecisionError`, and nothing is changed. |
 
-`resolve` runs once for each row, inside the erase transaction. It gets:
+`resolve` runs once for each row, inside the erase transaction. `preview` runs it too, outside a transaction, so it must only read. It gets:
 
 - `row`: the row, as your ORM returns it
 - `userId`: the id of the user being erased, as a string
@@ -35,13 +35,15 @@ workspaces: {
 
 ## Handling needs_decision
 
-`"needs_decision"` is for cases a program should not decide, like a team with members but no other admin. Catch the error and ask the user to sort it out first:
+`"needs_decision"` is for cases a program should not decide, like a team with members but no other admin. `preview` finds these rows first: they are in `plan.blocked`, and there is no token. Ask the user to sort them out before they confirm.
+
+If a row changes after the preview, `erase` stops with an error. Catch it:
 
 ```ts
 import { NeedsDecisionError } from "sandprint";
 
 try {
-  await sandprint.erase(userId);
+  await sandprint.erase(userId, { confirm: token });
 } catch (error) {
   if (error instanceof NeedsDecisionError) {
     return { status: 409, message: "Hand over or delete your team before deleting your account.", table: error.table };

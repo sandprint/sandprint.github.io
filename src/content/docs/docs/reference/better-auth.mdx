@@ -25,18 +25,25 @@ sandprintPlugin(instance: Sandprint, options?: SandprintPluginOptions)
 
 ### What it hooks into
 
-The plugin adds a `databaseHooks.user.delete.before` hook that calls `instance.erase(user.id)`. It runs for:
+The plugin adds a `databaseHooks.user.delete.before` hook that calls `instance.erase(user.id, { confirm })`. Where the token comes from depends on the route:
 
-- `POST /delete-user`
-- `GET /delete-user/callback` (email confirmation)
-- `POST /admin/remove-user` (admin plugin)
+| Route | Token |
+|---|---|
+| `POST /delete-user` | The `x-sandprint-confirm` header, for the signed-in user |
+| `POST /admin/remove-user` (admin plugin) | The `x-sandprint-confirm` header, for the user in `userId` |
+| `GET /delete-user/callback` (email link) | None needed. The hook previews and uses that token. The link only exists after a checked `POST /delete-user`. |
+| `POST /delete-user` with better-auth's email `token` in the body (your own delete page) | None needed, as for the email link. better-auth checks its token first, and it only exists after a checked `POST /delete-user`. |
+| Anything else that deletes a user, like the anonymous plugin | None needed, as for the email link |
 
-After these routes succeed, it adds `sandprint: { receiptId }` to the JSON response.
+For the two `POST` routes, a `hooks.before` checks the token first, except when `POST /delete-user` carries better-auth's email token. Without a valid one, the request stops with a 403 before better-auth does anything, including sending the deletion email. The token travels in a header because better-auth drops body fields it does not know before the delete hook runs.
+
+After `/delete-user`, `/delete-user/callback` and `/admin/remove-user` succeed, it adds `sandprint: { receiptId }` to the JSON response.
 
 ### Errors
 
 | Case | Response |
 |---|---|
+| The token is missing, wrong or out of date ([`ConfirmationError`](/docs/reference/errors/#confirmationerror)) | `403 FORBIDDEN`, nothing changed |
 | A rule returned `"needs_decision"` | `409 CONFLICT`, nothing changed |
 | Any other error during erase | The error is thrown, better-auth returns 500, nothing changed |
 
@@ -44,10 +51,23 @@ After these routes succeed, it adds `sandprint: { receiptId }` to the JSON respo
 
 | Method and path | Auth | Returns |
 |---|---|---|
+| `GET /sandprint/preview` | Signed in | `{ items, services, blocked, token, expiresAt }` for the signed-in user. See below. |
 | `POST /sandprint/export` | Signed in | The user's data as a JSON file (`my-data.json`) |
 | `GET /sandprint/status?id=<receipt id>` | None | `{ id, done, services: [{ name, state, updatedAt }] }` |
 
-Paths are under your better-auth base path, usually `/api/auth`. On the server they are `auth.api.sandprintExport` and `auth.api.sandprintStatus`.
+Paths are under your better-auth base path, usually `/api/auth`. On the server they are `auth.api.sandprintPreview`, `auth.api.sandprintExport` and `auth.api.sandprintStatus`.
+
+### Preview response
+
+It is made for end users. It holds no ids, row contents or table names.
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | `{ label, action, rows, reason?, files?, transfer?, delete? }[]` | One entry per label and action, only where there are rows. Rules without a `label` are grouped as `"Other account data"`. |
+| `services` | `string[]` | Names of the outside services the user is linked to |
+| `blocked` | `{ label, rows }[]` | Rows that need a decision before the user can delete |
+| `token` | `string \| null` | For the `x-sandprint-confirm` header. `null` when something is blocked. |
+| `expiresAt` | `string \| null` | When the token stops working, 15 minutes after the preview |
 
 ### Schema
 
@@ -66,6 +86,7 @@ They are the same tables as [`migrationSql`](/docs/reference/tables/) creates.
 ```ts
 const authClient = createAuthClient({ plugins: [sandprintClient()] });
 
+await authClient.sandprint.preview();
 await authClient.sandprint.export();
 await authClient.sandprint.status({ query: { id } });
 ```
@@ -86,4 +107,4 @@ betterAuth({
 });
 ```
 
-It takes `reason` and `onReceipt`. It does not add endpoints, the receipt id in responses, or the 409 for `needs_decision`.
+It takes `reason` and `onReceipt`, and gets its token like the plugin's hook: from the `x-sandprint-confirm` header on `POST /delete-user` (unless it carries better-auth's email token) and `POST /admin/remove-user`, or from its own preview elsewhere. It does not add endpoints, the token check before the deletion email, the receipt id in responses, or the 403 and 409 responses.

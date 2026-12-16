@@ -16,6 +16,8 @@ npx sandprint <command> [options]
 | [`migrate`](#migrate) | Print the SQL or Prisma models for Sandprint's tables |
 | [`keygen`](#keygen) | Create the keys that sign receipts |
 | [`verify`](#verify) | Check a receipt was not changed |
+| [`preview`](#preview) | Show what erase would do to a user's data, and its token |
+| [`erase`](#erase) | Erase a selected user's data, after you confirm |
 | [`status`](#status) | Show a receipt and its service jobs |
 | [`resume`](#resume) | Retry service jobs that are pending or failed |
 | [`erased`](#erased) | Print the list of erased users |
@@ -81,6 +83,38 @@ npx sandprint verify <receipt.json> --key <public.pem>
 
 Checks the receipt's signature. Prints `Valid` and exits with 0, or prints `Invalid` and exits with 1.
 
+## preview
+
+```sh
+npx sandprint preview <user id> [--json]
+```
+
+Prints what `erase` would do to this user's data: who the user is (the id and the columns in `user.show`), each table, outside services, and anything blocked. Then it prints the token for `erase --confirm`, valid for 15 minutes. With `--json`, it prints the whole plan as JSON, token included.
+
+## erase
+
+```sh
+npx sandprint erase <user id> [--reason <text>] [--confirm <token>]
+```
+
+Erases a selected user's data and prints the signed receipt as JSON.
+
+In a terminal, it prints the preview and asks you to type the user id. Anything else stops it, and nothing is changed.
+
+With no terminal, like in CI or a script, it refuses unless you pass a token from `sandprint preview`:
+
+```sh
+TOKEN=$(npx sandprint preview u_123 --json | jq -r .token)
+npx sandprint erase u_123 --confirm "$TOKEN" --reason "support ticket 4121"
+```
+
+| Option | Description |
+|---|---|
+| `--reason <text>` | Saved in the receipt. |
+| `--confirm <token>` | The token from `sandprint preview` for this user. Needed when there is no terminal. |
+
+There is no `--yes` flag and no environment variable that skips this.
+
 ## status
 
 ```sh
@@ -120,7 +154,7 @@ Erases again any user on the erased list who is back in the database.
 | `--services` | Also call outside services again. |
 
 <Aside>
-`status`, `resume`, `erased` and `replay` load your config and connect to your database, so the environment needs your database settings and `SANDPRINT_PRIVATE_KEY`. All of them accept `--config <path>`.
+`preview`, `erase`, `status`, `resume`, `erased` and `replay` load your config and connect to your database, so the environment needs your database settings and `SANDPRINT_PRIVATE_KEY`. All of them accept `--config <path>`.
 </Aside>
 
 ## Loading your config

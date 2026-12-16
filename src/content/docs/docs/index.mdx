@@ -8,7 +8,8 @@ import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
 Sandprint deletes a user's data from your whole app with one call: every table, every file, every outside service. You get a signed receipt as proof.
 
 ```ts
-const receipt = await sandprint.erase(userId);
+const plan = await sandprint.preview(userId);
+const receipt = await sandprint.erase(userId, { confirm: plan.token });
 ```
 
 It is a TypeScript library that runs inside your app, against your own database. It works with **Drizzle**, **Prisma** and **TypeORM**, on **Postgres**, **MySQL** and **SQLite**, and has a plugin for **better-auth**.

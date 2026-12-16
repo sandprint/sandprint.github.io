@@ -11,32 +11,65 @@ description: The methods of a Sandprint instance and the helpers exported by the
 preview(userId: string | number): Promise<Plan>
 ```
 
-Shows what `erase` would do, without changing anything.
+Shows what `erase` would do, without changing anything, and gives the token that `erase` needs.
 
 ```ts
 const plan = await sandprint.preview(userId);
-plan.tables;   // [{ table: "sessions", action: "delete", rows: 2 }, ...]
-plan.services; // [{ name: "stripe", id: "cus_..." }, { name: "posthog", id: null }]
-plan.summary;  // a table as text, to log or print
+plan.user;      // { id: "u_123", email: "..." }, with the columns in user.show
+plan.tables;    // [{ table: "sessions", action: "delete", rows: 2 }, ...]
+plan.services;  // [{ name: "stripe", id: "cus_..." }, { name: "posthog", id: null }]
+plan.blocked;   // [{ table: "workspaces", rows: 1 }] when rows need a decision
+plan.token;     // for erase, or null when something is blocked
+plan.expiresAt; // when the token stops working, 15 minutes after the preview
+plan.summary;   // all of it as text, to log or print
 ```
+
+Each item in `tables` can also have:
+
+| Field | For | Description |
+|---|---|---|
+| `label` | rules with a `label` | The plain name from the rule |
+| `reason` | `keep` | Why the rows stay |
+| `cleared` | `anonymize`, `keep` | The columns in `fields` or `strip` |
+| `files` | `delete` with `storage` | How many files will be deleted |
+| `transfer`, `delete` | `transferOrDelete` | How many rows will be handed over, and how many deleted |
+
+To know what happens to each shared row, `preview` runs the `resolve()` of each `transferOrDelete` rule, outside a transaction. So `resolve()` must only read. Rows that need a decision go in `blocked`, and there is no token until they are sorted out.
 
 Throws `UserNotFoundError` if there is no such user.
 
 ## erase
 
 ```ts
-erase(userId: string | number, options?: { reason?: string }): Promise<Receipt>
+erase(userId: string | number, options: { confirm: string | null; reason?: string }): Promise<Receipt>
 ```
 
 Erases the user from every table, then from outside services, and returns the signed [receipt](/docs/guides/receipts/).
 
-- If the user was erased before, returns the first receipt and does nothing else.
+- `confirm` is the token from `preview` for this user. It is required.
 - `reason` is saved in the receipt, like `"user deleted account"` or `"support ticket 4121"`.
+- If the user was erased before, returns the first receipt and does nothing else. No token is needed for that.
+
+Show the preview to the person who decides, then pass its token. Code with no person involved, like a scheduled job, previews right before:
+
+```ts
+const receipt = await sandprint.erase(userId, { confirm: (await sandprint.preview(userId)).token });
+```
+
+The token is refused, and nothing is changed, when:
+
+- it is missing, or was not made by `preview` with your key
+- it is for another user
+- it is more than 15 minutes old
+- your rules changed since the preview: tables, actions, reasons, `fields`, `strip`, `from`, `keepLink`, `storage` or service names
+
+Rows added after the preview, like a new session, are still erased. The receipt's `previewedAt` says when the confirmed preview was made.
 
 Throws:
 
 | Error | When | Changed anything? |
 |---|---|---|
+| `ConfirmationError` | The token is missing, wrong or out of date | No |
 | `UserNotFoundError` | No user with this id | No |
 | `NeedsDecisionError` | A `transferOrDelete` rule returned `"needs_decision"` | No |
 | `VerificationError` | Rows were still linked after the erase | No |
@@ -103,7 +136,7 @@ replay(options?: {
 }): Promise<{ userHash: string; tables: ReceiptPayload["tables"] }[]>
 ```
 
-Erases again any user on the erased list who is back in the database, for example after a [backup restore](/docs/guides/backups/). Uses the list in the database, or `from`. Calls outside services again only with `services: true`.
+Erases again any user on the erased list who is back in the database, for example after a [backup restore](/docs/guides/backups/). Uses the list in the database, or `from`. Calls outside services again only with `services: true`. It needs no token: these users were confirmed before.
 
 ## config
 
