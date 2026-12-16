@@ -13,6 +13,7 @@ export const sandprint = defineSandprint({
   receipts,    // required
   services,
   retries,
+  concurrency,
   fetch,
   check,
 });
@@ -99,6 +100,10 @@ export const sandprint = defineSandprint({
 ## retries
 
 `number`, default `3`. How many times to try each service or file job before marking it `failed`. Waits 200 ms, 400 ms, 800 ms and so on between tries.
+
+## concurrency
+
+`number`, default `4`. How many service and file jobs run at the same time after the commit. Set it to `1` to run them one after another, for example when your services have tight rate limits. Must be a whole number, 1 or more. The receipt lists the services in config order either way.
 
 ## fetch
 

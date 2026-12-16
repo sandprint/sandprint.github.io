@@ -133,3 +133,14 @@ defineSandprint({
 ```
 
 Between tries Sandprint waits 200 ms, then 400 ms, 800 ms, and so on.
+
+## Running jobs at the same time
+
+Sandprint runs up to 4 jobs at the same time. If a service has tight rate limits, lower it:
+
+```ts
+defineSandprint({
+  // ...
+  concurrency: 1, // default 4
+});
+```

@@ -27,7 +27,7 @@ workspaces: {
 | `"delete"` | The row is deleted. |
 | `"needs_decision"` | The whole erase stops with `NeedsDecisionError`, and nothing is changed. |
 
-`resolve` runs once for each row, inside the erase transaction. `preview` runs it too, outside a transaction, so it must only read. It gets:
+`resolve` runs once for each row, inside the erase transaction. Sandprint calls it for every row first, and only then changes rows, so each call sees the data as it was before the erase. `preview` runs it too, outside a transaction, so it must only read. It gets:
 
 - `row`: the row, as your ORM returns it
 - `userId`: the id of the user being erased, as a string
@@ -65,7 +65,7 @@ Transferred rows show up as their own entry:
 
 ## Tables without a primary key
 
-Sandprint updates or deletes each row by its primary key, including composite keys. If the table has no primary key, list the columns that identify a row with `key`:
+Sandprint updates or deletes the rows by their primary key, including composite keys. It deletes them in one query and moves them with one query per new owner, 500 rows at a time. If the table has no primary key, list the columns that identify a row with `key`:
 
 ```ts
 memberships: {
