@@ -15,6 +15,7 @@ Every erase returns a receipt. It is a record of what was done, signed with your
 | `userHash` | SHA-256 of your salt and the user id. Not the id itself. |
 | `createdAt` | When the erase ran |
 | `previewedAt` | When the preview that confirmed it was made |
+| `skippedPreview` | `true` when the erase was called with `confirm: "skip"`, so no preview was confirmed |
 | `reason` | The reason you passed to `erase`, if any |
 | `tables` | For each table: the action, the number of rows, and for `keep`, the reason and the cleared fields |
 | `services` | For each service and file store: its state, and a reference or note |

@@ -113,7 +113,7 @@ npx sandprint erase u_123 --confirm "$TOKEN" --reason "support ticket 4121"
 | `--reason <text>` | Saved in the receipt. |
 | `--confirm <token>` | The token from `sandprint preview` for this user. Needed when there is no terminal. |
 
-There is no `--yes` flag and no environment variable that skips this.
+There is no `--yes` flag and no environment variable that skips this. `--confirm skip` is refused. To skip the preview, call `erase` from your own code.
 
 ## status
 
