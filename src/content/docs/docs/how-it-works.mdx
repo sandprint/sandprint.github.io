@@ -33,7 +33,7 @@ A file store or service job is only saved, not run, inside the transaction. File
 
 ## 3. Call outside services
 
-After the commit, Sandprint runs each job: deleting files in S3, the customer in Stripe, the person in PostHog, and so on.
+After the commit, Sandprint runs each job: deleting files in S3, the customer in Stripe, the person in PostHog, and so on. Up to 4 jobs run at the same time (you can change this with `concurrency`).
 
 - Each job is tried up to 3 times (you can change this with `retries`), waiting a little longer each time.
 - A job ends as `confirmed`, `accepted` (the service will finish later), `manual` (a person has to do it), or `failed`.
