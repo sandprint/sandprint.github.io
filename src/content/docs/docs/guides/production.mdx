@@ -32,7 +32,7 @@ Work through this list before real users can delete their accounts.
 
 - [ ] Run `preview` on a few real users in a copy of production, and read the summary.
 - [ ] Run `erase` on a test account that has data in every table, then look at the tables.
-- [ ] Search a full dump of that copy for the test user's id and email. Anything you find needs a rule. See [What Sandprint does not cover](/docs/how-it-works/#what-sandprint-does-not-cover).
+- [ ] Run `npx sandprint scan <user id> --value <their email>` for that test user. Anything it finds needs a rule. See [What Sandprint does not cover](/docs/how-it-works/#what-sandprint-does-not-cover).
 - [ ] `verifyReceipt` returns `true` for that receipt with your public key.
 
 ## Outside services

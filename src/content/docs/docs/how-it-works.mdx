@@ -87,4 +87,10 @@ Sandprint erases what your rules point at, and its check counts only those links
 - **Logs, analytics exports and search indexes.** Text logs, data warehouse copies and search engines are outside your database. Add a [connector](/docs/guides/services/) or clean them in your own process.
 - **Backups.** Old backups still hold the user. Save the erased list with each backup and run [`replay`](/docs/guides/backups/) after a restore.
 
-Before you trust your rules, erase a test user on a copy of production, then search the whole database dump for that user's id and email, for example with `pg_dump` and `grep`. Anything you find needs a rule.
+Before you trust your rules, erase a test user on a copy of production, then search for what is left:
+
+```sh
+npx sandprint scan <user id> --value <their email>
+```
+
+It searches every text and JSON column in the database, not only the tables in your config, and lists each place it finds the id or email. Anything it finds needs a rule. It does not reach logs, exports or backups outside the database.

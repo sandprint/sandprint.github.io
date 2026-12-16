@@ -102,6 +102,32 @@ Returns the user's data from every table in the config and from each service wit
 }
 ```
 
+## scan
+
+```ts
+scan(userId: string | number, options?: { values?: string[] }): Promise<ScanResult>
+```
+
+Searches every text, JSON and UUID column in the database, not only the tables in your config, for the user's id and the values of `user.show`, like the email. `values` adds more, like an old email. Use it after erasing a test user to find copies your rules missed.
+
+```ts
+{
+  createdAt: string;
+  searched: { tables: number; columns: number };
+  values: string[]; // labels of what was searched: "id", "email", "value 1"
+  skipped: string[]; // labels of values shorter than 4 characters
+  found: { table: string; column: string; value: string; rows: number }[];
+}
+```
+
+- The match is a substring and ignores case. A value inside a JSON payload or a message body is found.
+- The result holds labels and counts, never the values.
+- After the user is erased, their row is gone, so only the id is known. Pass the email with `values`.
+- Values shorter than 4 characters, like a short numeric id, are skipped. They match too much.
+- Sandprint's own tables are not searched. Tables in other Postgres schemas are named like `app.events`.
+- It reads every row of every table. Run it on a copy of production, not on a busy database.
+- It needs Postgres, MySQL or SQLite. With another database it throws `ConfigError`.
+
 ## status
 
 ```ts

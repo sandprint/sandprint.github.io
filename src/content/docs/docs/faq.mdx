@@ -27,9 +27,9 @@ The second call finds the first receipt and returns it, even if the token has ex
 
 No. That is the point. Preview first with `preview()`, and try your rules on a copy of your data.
 
-## Does it scan text for personal data?
+## Does it find personal data inside text and JSON?
 
-No. It does not read inside a message body or a JSON column. Your rules decide which columns are cleared. `check` warns about columns whose names look personal, like `email` or `phone`. See [What Sandprint does not cover](/docs/how-it-works/#what-sandprint-does-not-cover).
+Erasing does not. Your rules decide which columns are cleared. `check` warns about columns whose names look personal, like `email` or `phone`. To find copies your rules miss, run `npx sandprint scan <user id>`. It searches every text and JSON column for the user's id and email. See [What Sandprint does not cover](/docs/how-it-works/#what-sandprint-does-not-cover).
 
 ## Which databases and ORMs are supported?
 
