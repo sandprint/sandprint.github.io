@@ -17,13 +17,15 @@ Then it checks the token from `preview`: made with your key, for this user, less
 
 Everything in this phase runs in a single database transaction.
 
-1. **Load the user row.** If there is no user with that id, Sandprint throws [`UserNotFoundError`](/docs/reference/errors/).
+1. **Lock and load the user row.** On Postgres and MySQL, Sandprint locks the user row first (`SELECT ... FOR UPDATE`). App writes that lock the same user, like a new session with a foreign key to the user, wait until the erase is done, and then fail because the user is gone. If there is no user with that id, Sandprint throws [`UserNotFoundError`](/docs/reference/errors/). With `strict: true`, it also stops here if the rows changed since the preview.
 2. **Clear pointers on the user row.** Columns listed in `user.clear` are set to null, so the database does not block deleting the rows they point to.
-3. **Apply your rules, in order.** Tables run in the order set by `after`, so a child is handled before its parent (for example messages before chats). Each table gets its action: `delete`, `anonymize`, `keep` or `transferOrDelete`.
+3. **Apply your rules, in order.** Rules with a `path()` through a table run before the rules that delete or unlink rows in it, so messages are handled before their chats. `after` sets any other order. Each rule gets its action: `delete`, `anonymize`, `keep`, `unlink` or `transferOrDelete`.
 4. **Delete the user row.**
 5. **Handle rows the user pointed to.** Rules with `from`, like a profile photo in `users.avatarId`, run after the user row is gone.
 6. **Verify.** Sandprint counts again. If any row that should be gone, or unlinked, is still linked to the user, it throws [`VerificationError`](/docs/reference/errors/) and the transaction rolls back.
-7. **Save the receipt and jobs.** The signed receipt, one job per outside service or file store, and the user's hash in the erased list are written in the same transaction.
+7. **Scan, if you asked.** With `erase(id, { confirm, scan: true })`, Sandprint searches every text, JSON and UUID column for the user's id and `user.show` values, still inside the transaction. If it finds any outside `check.ignore` or a `keepLink` rule, it throws `VerificationError` naming the table and column, and rolls back.
+8. **Run your `beforeCommit` hook,** if you set one, so your app can write its own record in the same transaction.
+9. **Save the receipt and jobs.** The signed receipt, one job per outside service or file store, and the user's hash in the erased list are written in the same transaction.
 
 If anything fails in this phase, nothing changes. There is no half-deleted user.
 
@@ -51,17 +53,18 @@ The receipt lists each table, what was done and how many rows, and the state of 
   "previewedAt": "2026-12-17T11:40:02.118Z",
   "reason": "user deleted account",
   "tables": [
-    { "table": "sessions", "action": "delete", "rows": 2 },
-    { "table": "comments", "action": "anonymize", "rows": 14 },
-    { "table": "invoices", "action": "keep", "rows": 3, "reason": "Tax law, 7 years", "stripped": ["phone", "address"] },
-    { "table": "user", "action": "delete", "rows": 1 }
+    { "table": "sessions", "rule": "sessions", "dbTable": "sessions", "column": "user_id", "action": "delete", "rows": 2 },
+    { "table": "comments", "rule": "comments", "dbTable": "comments", "column": "author_id", "action": "anonymize", "rows": 14 },
+    { "table": "invoices", "rule": "invoices", "dbTable": "invoices", "column": "user_id", "action": "keep", "rows": 3, "reason": "Tax law, 7 years", "stripped": ["phone", "address"] },
+    { "table": "user", "rule": "user", "dbTable": "users", "column": "id", "action": "delete", "rows": 1 }
   ],
   "services": [
     { "name": "stripe", "state": "confirmed", "ref": "cus_Q1..." },
     { "name": "s3:uploads", "state": "confirmed", "note": "5 objects deleted" }
   ],
   "verified": true,
-  "version": "0.0.12",
+  "verification": { "scope": "database", "tables": 41, "columns": 186 },
+  "version": "0.0.13",
   "signature": "kq3L..."
 }
 ```
@@ -80,10 +83,10 @@ A service job keeps the user's id in that service, like a Stripe customer id, on
 
 ## What Sandprint does not cover
 
-Sandprint erases what your rules point at, and its check counts only those links. It does not look for copies of the user's data anywhere else. Plan for these yourself:
+Sandprint erases what your rules point at, and its check counts only those links, unless you erase with `scan: true`. The receipt says which: `verification.scope` is `"rules"` or `"database"`. Plan for these yourself:
 
 - **Copies inside JSON or free text.** An audit log payload, a message body or a cached profile in a JSON column can hold the user's id, email or name. Clear them with an `anonymize` rule on that column, or in your own code.
-- **Columns with no link.** `init` and `check` find foreign keys and columns named like user ids, such as `actor_id`. A column with another name, or a copy in a table with no link at all, is not found.
+- **Columns with no link.** `init` and `check` find foreign keys, columns named like user ids (`user_id`, `*_by_id`, `actor_id`), pairs like `entity_type` and `entity_id`, and columns named after linked tables, like `session_id`. A column with another name, or a copy in a table with no link at all, is not found by them. `scan` finds it.
 - **Logs, analytics exports and search indexes.** Text logs, data warehouse copies and search engines are outside your database. Add a [connector](/docs/guides/services/) or clean them in your own process.
 - **Backups.** Old backups still hold the user. Save the erased list with each backup and run [`replay`](/docs/guides/backups/) after a restore.
 
@@ -94,3 +97,5 @@ npx sandprint scan <user id> --value <their email>
 ```
 
 It searches every text and JSON column in the database, not only the tables in your config, and lists each place it finds the id or email. Anything it finds needs a rule. It does not reach logs, exports or backups outside the database.
+
+To make this part of every erase, use `erase(id, { confirm, scan: true })` or `npx sandprint erase <user id> --scan`. The erase then rolls back if anything is left.

@@ -13,7 +13,7 @@ npx sandprint check
 
 It reads your schema the same way `init` does, compares it with your config, and fails when:
 
-- a table is linked to users but has no rule
+- a column that can hold a user's id has no rule. Each column counts on its own, so a rule for `created_by_id` does not cover `updated_by_id`
 - a table's rows belong to rows Sandprint deletes, but it has no rule and no `ON DELETE CASCADE`
 - a column that looks personal, like `email`, `phone`, `address`, `ip_address` or `date_of_birth`, would stay after erase
 - a column in `fields` or `strip`, or in `user.clear`, does not exist
@@ -25,7 +25,15 @@ Each problem shows the file and line:
 ```txt
 sandprint.config.ts:24  invoices.billingEmail looks like personal data and stays after erase. Add it to strip, or add "invoices.billingEmail" to check.ignore with a reason
 sandprint.config.ts  audit_events links to users through actorId but has no rule. Add a rule, or add "audit_events" to check.ignore with a reason
+sandprint.config.ts  documents.updatedById can hold a users id but no rule covers it. Add a rule on that column (keep clears it), or add "documents.updatedById" to check.ignore with a reason
 ```
+
+It also prints warnings, which do not fail the build:
+
+- link columns with no index, since each erase then reads the whole table while holding locks
+- a `receipts.salt` that is short or looks like a placeholder
+
+A wrong table or column name in a rule gets a hint, like `Did you mean "sessions"?`.
 
 ## GitHub Actions
 
@@ -68,5 +76,5 @@ check: {
 Use a table name to skip the whole table, or `table.column` for one column. A reason is required, so the next person knows why.
 
 <Aside type="tip">
-`check` finds personal columns by name. It cannot see inside free text or JSON columns. Look at those yourself when you write the rule.
+`check` finds personal columns by name. It cannot see inside free text or JSON columns. To find copies there, erase a test user on a copy of your data and run [`npx sandprint scan`](/docs/reference/cli/#scan).
 </Aside>

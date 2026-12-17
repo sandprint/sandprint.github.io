@@ -17,9 +17,10 @@ Every erase returns a receipt. It is a record of what was done, signed with your
 | `previewedAt` | When the preview that confirmed it was made |
 | `skippedPreview` | `true` when the erase was called with `confirm: "skip"`, so no preview was confirmed |
 | `reason` | The reason you passed to `erase`, if any |
-| `tables` | For each table: the action, the number of rows, and for `keep`, the reason and the cleared fields |
+| `tables` | For each rule: the rule name (`table` and `rule`), the database table and column (`dbTable`, `column`), the action, the number of rows, and for `keep`, the reason and the cleared fields |
 | `services` | For each service and file store: its state, and a reference or note |
 | `verified` | `true` when Sandprint counted again after the erase and found nothing left |
+| `verification` | What that check covered. `{ "scope": "rules" }`: the rows your rules point at. `{ "scope": "database", "tables": 41, "columns": 186 }`: also every text, JSON and UUID column in the database, from `erase` with `scan: true`. |
 | `version` | The Sandprint version that made it |
 | `signature` | Ed25519 signature of all the fields above |
 

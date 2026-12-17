@@ -14,6 +14,8 @@ export const sandprint = defineSandprint({
   services,
   retries,
   concurrency,
+  isolation,
+  beforeCommit,
   fetch,
   check,
 });
@@ -43,15 +45,16 @@ export const sandprint = defineSandprint({
 
 ## tables
 
-**Required.** One rule per table, keyed by a name you choose. The name shows in receipts, previews and errors.
+**Required.** Rules keyed by a name you choose. A table can have more than one rule, one for each column that holds the user's id. The name shows in receipts, previews and errors.
 
 ### Options for every rule
 
 | Option | Type | Description |
 |---|---|---|
-| `link` | link | **Required.** The column that holds the user's id, or a [path](/docs/guides/links/#rows-linked-through-another-table) to it. |
-| `action` | `"delete"` \| `"anonymize"` \| `"keep"` \| `"transferOrDelete"` | **Required.** What to do. See [Write your rules](/docs/guides/rules/). |
-| `after` | `string[]` | Names of rules that must run before this one. |
+| `link` | link or link[] | **Required.** The column that holds the user's id, or a [path](/docs/guides/links/#rows-linked-through-another-table) to it. A list of columns runs the rule once for each, shown as `rule:column` in previews and receipts. |
+| `action` | `"delete"` \| `"anonymize"` \| `"keep"` \| `"unlink"` \| `"transferOrDelete"` | **Required.** What to do. See [Write your rules](/docs/guides/rules/). |
+| `where` | `Record<string, string \| number \| boolean \| null>` | Only rows with these column values, in the rule's own table. For columns whose kind of id depends on another column, like `where: { entityType: "user" }`. `null` matches empty values. |
+| `after` | `string[]` | Names of rules that must run before this one. Rules with a `path()` through a table already run before the rules that delete or unlink rows in it. |
 | `from` | `string` | A field of the user row. The rule matches rows where `link` equals that field's value, instead of the user's id. Runs after the user row is deleted. Not allowed with `transferOrDelete`. |
 | `label` | `string` | A plain name for people, like `"Messages"`. The [better-auth preview](/docs/guides/better-auth/#show-what-will-happen-then-delete) shows it to the user. Rules without one are grouped there as "Other account data". |
 
@@ -76,6 +79,14 @@ export const sandprint = defineSandprint({
 | `strip` | `string[]` | Columns to set to null. |
 | `keepLink` | `boolean` | Keep the link column. Default `false`: it is set to null. |
 
+### unlink
+
+Keeps the rows and sets the link column to null. The link must be a column of the rule's table, not a `path()` or `from`.
+
+| Option | Type | Description |
+|---|---|---|
+| `reason` | `string` | Shown in the preview. Optional. |
+
 ### transferOrDelete
 
 | Option | Type | Description |
@@ -90,7 +101,7 @@ export const sandprint = defineSandprint({
 | Option | Type | Description |
 |---|---|---|
 | `privateKey` | `string` | **Required.** Ed25519 private key in PEM format, from `npx sandprint keygen`. |
-| `salt` | `string` | **Required.** Secret text mixed into user hashes. Never change it. |
+| `salt` | `string` | **Required.** Secret text mixed into user hashes. Use the one from `npx sandprint keygen`. Never change it: a new salt stops `erased` and `replay` from matching earlier erasures. `check` warns about a short or placeholder salt. |
 | `store` | `boolean` | Save receipts, jobs and the erased list in your database. Default `true`. With `false`, `erase` still works, but it cannot skip users erased before or retry services, and `status`, `resume` and `erased` throw. |
 
 ## services
@@ -104,6 +115,20 @@ export const sandprint = defineSandprint({
 ## concurrency
 
 `number`, default `4`. How many service and file jobs run at the same time after the commit. Set it to `1` to run them one after another, for example when your services have tight rate limits. Must be a whole number, 1 or more. The receipt lists the services in config order either way.
+
+## isolation
+
+`"serializable"`, optional. Runs the erase in a serializable transaction on Postgres and MySQL. Without it, the erase still locks the user row first. A serializable erase can fail when another write conflicts. Nothing changes then, and you can call `erase` again.
+
+## beforeCommit
+
+`({ db, userId, receipt, replay }) => Promise<void>`, optional. Runs inside the erase transaction, after the check and before the commit. `db` is your ORM's transaction, so you can write your own audit record and it commits only together with the erase. If it throws, everything rolls back. `replay` is `true` when called from [`replay`](/docs/reference/api/#replay).
+
+```ts
+beforeCommit: async ({ db, receipt }) => {
+  await db.insert(t.auditLogs).values({ action: "account erased", detail: receipt.id });
+},
+```
 
 ## fetch
 
