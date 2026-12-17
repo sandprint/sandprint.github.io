@@ -18,6 +18,7 @@ npx sandprint <command> [options]
 | [`verify`](#verify) | Check a receipt was not changed |
 | [`preview`](#preview) | Show what erase would do to a user's data, and its token |
 | [`erase`](#erase) | Erase a selected user's data, after you confirm |
+| [`scan`](#scan) | Find copies of a user's id or email in any text or JSON column |
 | [`status`](#status) | Show a receipt and its service jobs |
 | [`resume`](#resume) | Retry service jobs that are pending or failed |
 | [`erased`](#erased) | Print the list of erased users |
@@ -116,6 +117,29 @@ npx sandprint erase u_123 --confirm "$TOKEN" --reason "support ticket 4121"
 | `--confirm <token>` | The token from `sandprint preview` for this user. Needed when there is no terminal. |
 
 There is no `--yes` flag and no environment variable that skips this. `--confirm skip` is refused. To skip the preview, call `erase` from your own code.
+
+## scan
+
+```sh
+npx sandprint scan <user id> [--value <text>]... [--json]
+```
+
+Searches every text and JSON column for the user's id and `user.show` values, and prints each table and column where they were found:
+
+```
+Searched 41 text columns in 12 tables for: id, value 1.
+
+Found:
+  audit_logs.payload  value 1     3 rows
+  app.events.data     id          1 row
+```
+
+| Option | Description |
+|---|---|
+| `--value <text>` | Also search for this, like the email of an erased user. Repeat it for more values. |
+| `--json` | Print the result as JSON |
+
+It exits with 1 when something is found, so a test script can fail on it. See [`scan()`](/docs/reference/api/#scan) for what it searches.
 
 ## status
 

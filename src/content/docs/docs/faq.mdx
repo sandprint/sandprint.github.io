@@ -1,6 +1,6 @@
 ---
 title: FAQ
-description: How Sandprint handles your data, GDPR and CCPA, failures, repeat calls and undo, plus supported ORMs, Node.js versions, large users and the license.
+description: How Sandprint handles your data, GDPR and CCPA, failures, repeat calls and undo, plus supported ORMs, Node.js versions, large users, the license and who maintains it.
 ---
 
 ## Does Sandprint send my data anywhere?
@@ -27,9 +27,9 @@ The second call finds the first receipt and returns it, even if the token has ex
 
 No. That is the point. Preview first with `preview()`, and try your rules on a copy of your data.
 
-## Does it scan text for personal data?
+## Does it find personal data inside text and JSON?
 
-No. It does not read inside a message body or a JSON column. Your rules decide which columns are cleared. `check` warns about columns whose names look personal, like `email` or `phone`.
+Erasing does not. Your rules decide which columns are cleared. `check` warns about columns whose names look personal, like `email` or `phone`. To find copies your rules miss, run `npx sandprint scan <user id>`. It searches every text and JSON column for the user's id and email. See [What Sandprint does not cover](/docs/how-it-works/#what-sandprint-does-not-cover).
 
 ## Which databases and ORMs are supported?
 
@@ -46,6 +46,12 @@ The whole database part runs in one transaction, so a very large user needs a tr
 ## Is it free?
 
 Yes. Sandprint is open source under the MIT license.
+
+## Who maintains Sandprint?
+
+Belayneh Getachew ([@elayneh](https://github.com/elayneh) on GitHub). For questions that are not bugs, email [belaynehgetachewu@gmail.com](mailto:belaynehgetachewu@gmail.com). Report bugs and ideas in [GitHub issues](https://github.com/sandprint/sandprint/issues).
+
+Sandprint is young. It is in version 0.0.x, so a release can have breaking changes until 0.1.0. Each change is listed in the [changelog](https://github.com/sandprint/sandprint/blob/main/CHANGELOG.md).
 
 ## How do I report a security problem?
 

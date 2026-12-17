@@ -47,7 +47,9 @@ The receipt lists each table, what was done and how many rows, and the state of 
 {
   "id": "rcpt_3aa223ea-aec6-4e10-9828-8f0c6ceed651",
   "userHash": "324ba1738feb9c2b...",
-  "createdAt": "2026-12-12T11:41:46.270Z",
+  "createdAt": "2026-12-17T11:41:46.270Z",
+  "previewedAt": "2026-12-17T11:40:02.118Z",
+  "reason": "user deleted account",
   "tables": [
     { "table": "sessions", "action": "delete", "rows": 2 },
     { "table": "comments", "action": "anonymize", "rows": 14 },
@@ -59,7 +61,7 @@ The receipt lists each table, what was done and how many rows, and the state of 
     { "name": "s3:uploads", "state": "confirmed", "note": "5 objects deleted" }
   ],
   "verified": true,
-  "version": "0.0.7",
+  "version": "0.0.12",
   "signature": "kq3L..."
 }
 ```
@@ -75,3 +77,20 @@ The receipt has no name, email or other personal data. The user appears only as 
 | `sandprint_erased` | Hashes of erased users, for [backup restores](/docs/guides/backups/) |
 
 A service job keeps the user's id in that service, like a Stripe customer id, only so it can retry. See [Sandprint's tables](/docs/reference/tables/).
+
+## What Sandprint does not cover
+
+Sandprint erases what your rules point at, and its check counts only those links. It does not look for copies of the user's data anywhere else. Plan for these yourself:
+
+- **Copies inside JSON or free text.** An audit log payload, a message body or a cached profile in a JSON column can hold the user's id, email or name. Clear them with an `anonymize` rule on that column, or in your own code.
+- **Columns with no link.** `init` and `check` find foreign keys and columns named like user ids, such as `actor_id`. A column with another name, or a copy in a table with no link at all, is not found.
+- **Logs, analytics exports and search indexes.** Text logs, data warehouse copies and search engines are outside your database. Add a [connector](/docs/guides/services/) or clean them in your own process.
+- **Backups.** Old backups still hold the user. Save the erased list with each backup and run [`replay`](/docs/guides/backups/) after a restore.
+
+Before you trust your rules, erase a test user on a copy of production, then search for what is left:
+
+```sh
+npx sandprint scan <user id> --value <their email>
+```
+
+It searches every text and JSON column in the database, not only the tables in your config, and lists each place it finds the id or email. Anything it finds needs a rule. It does not reach logs, exports or backups outside the database.
