@@ -40,7 +40,9 @@ messages: { link: path(t.messages.chatId, t.chats.userId), action: "delete" },
 chats: { link: t.chats.userId, action: "delete", after: ["messages"] },
 ```
 
-`after: ["messages"]` means "handle chats after messages". This matters: once the chats are gone, Sandprint can no longer find the messages through them. Tables with no `after` run in the order they appear in your config.
+`after: ["messages"]` means "handle chats after messages". This matters: once the chats are gone, Sandprint can no longer find the messages through them.
+
+You do not have to write this one yourself. A rule with a `path()` through a table always runs before the rules that delete or unlink rows in that table. Use `after` for other orders you need. If your `after` says the opposite, yours wins. Other rules run in the order they appear in your config.
 
 If `after` rules form a loop, `defineSandprint` throws a `CycleError` that names the tables. If `after` names a table with no rule, it throws too.
 

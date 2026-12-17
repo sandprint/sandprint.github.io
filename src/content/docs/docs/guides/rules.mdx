@@ -5,7 +5,7 @@ description: Choose what happens to each table when a user is erased - delete, a
 
 import { Aside } from "@astrojs/starlight/components";
 
-Every table that holds a user's data gets one rule. A rule says which column links the row to the user (`link`) and what to do with it (`action`).
+Every column that holds a user's id gets a rule. A rule says which column links the row to the user (`link`) and what to do with it (`action`). A table can have several rules, for example one for `created_by_id` and one for `updated_by_id`.
 
 ```ts
 tables: {
@@ -13,13 +13,14 @@ tables: {
 }
 ```
 
-## The four actions
+## The actions
 
 | Action | What happens | Good for |
 |---|---|---|
 | `delete` | The rows are deleted | Sessions, private notes, uploads, settings |
 | `anonymize` | The rows stay, and the fields you list are replaced | Comments or posts in a shared thread |
 | `keep` | The rows stay for a legal reason, and the fields you list are cleared | Invoices and orders kept for tax |
+| `unlink` | The rows stay, and only the link to the user is cleared | `updated_by_id`, `invited_by_id` and other references in rows that belong to someone else |
 | `transferOrDelete` | Each row is handed to another user, or deleted | Workspaces, teams and projects the user owns |
 
 ### delete
@@ -75,6 +76,36 @@ invoices: {
 
 The data you keep still has to be deleted when the legal period ends. That is your own scheduled job; Sandprint does not track it.
 
+### unlink
+
+Use this for columns that only point at the user, in rows that belong to someone else, like who last edited a document.
+
+```ts
+"documents.updatedById": { link: t.documents.updatedById, action: "unlink" },
+```
+
+One rule can list several columns:
+
+```ts
+documents: { link: [t.documents.updatedById, t.documents.deletedById], action: "unlink" },
+```
+
+Each column runs as its own step and shows as `documents:updated_by_id` in the preview and receipt.
+
+### Columns that hold different kinds of ids
+
+Some tables use one column for different kinds of ids, with another column saying which kind, like `entity_type` and `entity_id`. User 42 and organization 42 then look the same. Add `where` to match only the user's rows:
+
+```ts
+auditAboutUser: {
+  link: t.auditLogs.entityId,
+  where: { entityType: "user" },
+  action: "delete",
+},
+```
+
+`init` finds these pairs and writes a `decide` rule with a guessed `where` for you to check.
+
 ### transferOrDelete
 
 Use this for things other people also use. A `resolve` function decides for each row. See [Shared data and workspaces](/docs/guides/shared-data/).
@@ -84,12 +115,13 @@ Use this for things other people also use. A `resolve` function decides for each
 Ask these questions for each table, in order:
 
 1. **Does a law or contract say to keep it?** Use `keep`, with the reason, and strip what you can.
-2. **Do other users depend on it?** For content in a shared space, use `anonymize`. For a space the user owns, use `transferOrDelete`.
-3. **Otherwise,** use `delete`.
+2. **Does the row belong to someone else, and only point at the user?** Use `unlink`.
+3. **Do other users depend on it?** For content in a shared space, use `anonymize`. For a space the user owns, use `transferOrDelete`.
+4. **Otherwise,** use `delete`.
 
 ## Tables without a rule
 
-`init` writes a rule for every table linked to your users. Some tables you do not need a rule for:
+`init` writes a rule for every column linked to your users: foreign keys, and columns named like `user_id`, `owner_id`, `*_by_id` or `actor_id`. Some tables you do not need a rule for:
 
 - **Rows deleted by your own `ON DELETE CASCADE`** from a table Sandprint deletes. `check` accepts these.
 - **Tables with no personal data**, like a lookup table.

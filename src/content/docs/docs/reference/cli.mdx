@@ -55,7 +55,7 @@ Reads your Drizzle, Prisma or TypeORM schema and writes a config with a rule for
 npx sandprint check [options]
 ```
 
-Compares your schema with your config. Exits with code 1 if anything is missing. See [Check in CI](/docs/guides/ci/).
+Compares your schema with your config, column by column. Exits with code 1 if anything is missing. It also prints warnings that do not fail it, like link columns with no index. See [Check in CI](/docs/guides/ci/).
 
 | Option | Default | Description |
 |---|---|---|
@@ -73,10 +73,22 @@ Prints the SQL that creates [Sandprint's tables](/docs/reference/tables/). With 
 ## keygen
 
 ```sh
-npx sandprint keygen
+npx sandprint keygen [--env]
 ```
 
-Prints a new Ed25519 private key and public key, in PEM format.
+Prints a new Ed25519 private key and public key, in PEM format, and a random salt. Keep the salt the same forever: a new salt stops `erased` and `replay` from matching earlier erasures.
+
+With `--env`, it prints three lines for a `.env` file instead:
+
+```sh
+npx sandprint keygen --env >> .env
+```
+
+```
+SANDPRINT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+SANDPRINT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"
+SANDPRINT_SALT="..."
+```
 
 ## verify
 
@@ -89,18 +101,18 @@ Checks the receipt's signature. Prints `Valid` and exits with 0, or prints `Inva
 ## preview
 
 ```sh
-npx sandprint preview <user id> [--json]
+npx sandprint preview <user id> [--json] [--all]
 ```
 
-Prints what `erase` would do to this user's data: who the user is (the id and the columns in `user.show`), each table, outside services, and anything blocked. Then it prints the token for `erase --confirm`, valid for 15 minutes. With `--json`, it prints the whole plan as JSON, token included.
+Prints what `erase` would do to this user's data: who the user is (the id and the columns in `user.show`), each rule that matches rows, outside services, and anything blocked. Rules that match no rows are counted in one line. `--all` lists them too. When several rules touch one table, it also prints a line like `documents: up to 7 rows in 3 rules`. Then it prints the token for `erase --confirm`, valid for 15 minutes. With `--json`, it prints the whole plan as JSON, token included.
 
 ## erase
 
 ```sh
-npx sandprint erase <user id> [--reason <text>] [--confirm <token>]
+npx sandprint erase <user id> [--reason <text>] [--confirm <token>] [--strict] [--scan] [--out <file>]
 ```
 
-Erases a selected user's data and prints the signed receipt as JSON.
+Erases a selected user's data and prints the signed receipt as JSON. With `--out`, it saves the receipt to that file and prints a short summary per table instead.
 
 In a terminal, it prints the preview and asks you to type the user id. Anything else stops it, and nothing is changed.
 
@@ -115,6 +127,9 @@ npx sandprint erase u_123 --confirm "$TOKEN" --reason "support ticket 4121"
 |---|---|
 | `--reason <text>` | Saved in the receipt. |
 | `--confirm <token>` | The token from `sandprint preview` for this user. Needed when there is no terminal. |
+| `--strict` | Stop if rows were added or removed since the preview. |
+| `--scan` | Before committing, search every text and JSON column for what is left of the user, and roll back if anything is found. Add values with `--value <text>`. |
+| `--out <file>` | Save the receipt to this file. |
 
 There is no `--yes` flag and no environment variable that skips this. `--confirm skip` is refused. To skip the preview, call `erase` from your own code.
 
@@ -185,4 +200,4 @@ Erases again any user on the erased list who is back in the database.
 
 ## Loading your config
 
-The CLI loads `sandprint.config.ts` directly, with no build step. It understands TypeScript and TypeORM decorators. Use relative imports in the config and the files it imports; path aliases like `@/db` from `tsconfig.json` are not resolved.
+The CLI loads `sandprint.config.ts` directly, with no build step. It understands TypeScript and TypeORM decorators, and path aliases like `@/db` or `@modules/*` from the `paths` in your `tsconfig.json`.

@@ -38,6 +38,7 @@ The config is missing something. Thrown by `defineSandprint` when your app start
 | `"user"` | The token is for another user | Preview the user you erase. |
 | `"expired"` | The token is more than 15 minutes old | Call `preview` again. |
 | `"rules"` | Your rules changed since the preview | Call `preview` again, and show the new result. |
+| `"changed"` | With `strict: true`, rows were added or removed since the preview | Call `preview` again, and show the new result. |
 
 The [better-auth plugin](/docs/reference/better-auth/) answers it with a **403**.
 
@@ -60,13 +61,13 @@ Ask the user to hand over or delete the shared thing, then try again.
 
 ## VerificationError
 
-After applying every rule, rows were still linked to the user. The transaction was rolled back.
+After applying every rule, rows were still linked to the user, or `scan: true` found the user somewhere. The transaction was rolled back.
 
 | Property | Type | Description |
 |---|---|---|
-| `leftovers` | `{ table, rows }[]` | Where rows were left |
+| `leftovers` | `{ table, rows }[]` | Where rows were left. From `scan`, `table` is like `audit_logs.payload (email)`: the table, the column, and which value was found. |
 
-This usually means two rules fight, or something outside Sandprint, like a database trigger, added rows during the erase. Run `preview` and look at the tables listed.
+From the rule check, this usually means two rules fight, or something outside Sandprint, like a database trigger, added rows during the erase. Run `preview` and look at the tables listed. From `scan`, add a rule for that column, or list it in `check.ignore` with a reason if it may stay.
 
 ## ReceiptNotFoundError
 

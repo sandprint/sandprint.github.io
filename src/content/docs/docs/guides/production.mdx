@@ -8,7 +8,7 @@ Work through this list before real users can delete their accounts.
 ## Keys and secrets
 
 - [ ] `SANDPRINT_PRIVATE_KEY` is set in production, and kept like any other secret.
-- [ ] `SANDPRINT_SALT` is a long random value, and you have a copy. **It must never change.**
+- [ ] `SANDPRINT_SALT` is the long random value from `npx sandprint keygen`, and you have a copy. **It must never change.**
 - [ ] The public key is saved somewhere you can find it, to check receipts.
 
 ## Rules
@@ -19,7 +19,8 @@ Work through this list before real users can delete their accounts.
 - [ ] Shared things, like workspaces, use `transferOrDelete`, and your app shows a clear message when the preview is blocked or the delete returns 409.
 - [ ] `resolve()` in each `transferOrDelete` rule only reads. `preview` runs it too.
 - [ ] Rules that users see have a plain `label`, like `"Messages"`.
-- [ ] `npx sandprint check` passes, and runs in CI.
+- [ ] `npx sandprint check` passes, and runs in CI. Read its warnings too, like link columns with no index.
+- [ ] Columns that hold different kinds of ids, like `entity_id` with `entity_type`, have a rule with `where`.
 
 ## Confirmation
 
@@ -33,6 +34,7 @@ Work through this list before real users can delete their accounts.
 - [ ] Run `preview` on a few real users in a copy of production, and read the summary.
 - [ ] Run `erase` on a test account that has data in every table, then look at the tables.
 - [ ] Run `npx sandprint scan <user id> --value <their email>` for that test user. Anything it finds needs a rule. See [What Sandprint does not cover](/docs/how-it-works/#what-sandprint-does-not-cover).
+- [ ] Consider erasing with `scan: true` (or `erase --scan`) in production too, so an erase that would leave something behind rolls back.
 - [ ] `verifyReceipt` returns `true` for that receipt with your public key.
 
 ## Outside services
@@ -72,7 +74,7 @@ jobs:
 
 ## Large users
 
-The database part runs in one transaction. For a user with a very large number of rows, check how long `erase` takes on a copy of production, and that your database's transaction and statement timeouts allow it. Prisma's transaction gets 2 minutes.
+The database part runs in one transaction, and it locks the user row first. For a user with a very large number of rows, check how long `erase` takes on a copy of production, and that your database's transaction and statement timeouts allow it. Prisma's transaction gets 2 minutes. Index the link columns: `check` warns about those with no index. Add `isolation: "serializable"` if your app writes a lot to the same user's rows while they are erased.
 
 ## What to tell users
 

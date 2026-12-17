@@ -19,17 +19,20 @@ plan.user;      // { id: "u_123", email: "..." }, with the columns in user.show
 plan.tables;    // [{ table: "sessions", action: "delete", rows: 2 }, ...]
 plan.services;  // [{ name: "stripe", id: "cus_..." }, { name: "posthog", id: null }]
 plan.blocked;   // [{ table: "workspaces", rows: 1 }] when rows need a decision
+plan.totals;    // [{ dbTable: "documents", rows: 7, rules: 3 }] for tables with several rules
 plan.token;     // for erase, or null when something is blocked
 plan.expiresAt; // when the token stops working, 15 minutes after the preview
-plan.summary;   // all of it as text, to log or print
+plan.summary;   // as text, to log or print. Rules with no rows are counted in one line
 ```
+
+Every item in `tables` has `dbTable` and `column`, the database table and the link column, when the adapter can tell. Several rules on one table can match the same rows, so `totals` says "up to" that many, and erase can report fewer.
 
 Each item in `tables` can also have:
 
 | Field | For | Description |
 |---|---|---|
 | `label` | rules with a `label` | The plain name from the rule |
-| `reason` | `keep` | Why the rows stay |
+| `reason` | `keep`, `unlink` | Why the rows stay |
 | `cleared` | `anonymize`, `keep` | The columns in `fields` or `strip` |
 | `files` | `delete` with `storage` | How many files will be deleted |
 | `transfer`, `delete` | `transferOrDelete` | How many rows will be handed over, and how many deleted |
@@ -43,13 +46,18 @@ Throws `UserNotFoundError` if there is no such user.
 ## erase
 
 ```ts
-erase(userId: string | number, options: { confirm: string | null | "skip"; reason?: string }): Promise<Receipt>
+erase(
+  userId: string | number,
+  options: { confirm: string | null | "skip"; reason?: string; strict?: boolean; scan?: boolean | { values?: string[] } },
+): Promise<Receipt>
 ```
 
 Erases the user from every table, then from outside services, and returns the signed [receipt](/docs/guides/receipts/).
 
 - `confirm` is the token from `preview` for this user, or `"skip"`. It is required.
 - `reason` is saved in the receipt, like `"user deleted account"` or `"support ticket 4121"`.
+- `strict: true` stops with `ConfirmationError` code `"changed"` when rows were added or removed since the preview. Without it, erase handles what is there now.
+- `scan: true` searches the whole database before committing, and rolls back if the user's id or `user.show` values are left anywhere outside `check.ignore` or a `keepLink` rule. `scan: { values: [...] }` adds more values, like an old email. The receipt then has `verification: { scope: "database" }`. Without it, the scope is `"rules"`.
 - Called again for a user who is already erased, it returns the first receipt and does nothing else. This works with any token, or none, so retries are safe.
 
 Show the preview to the person who decides, then pass its token. Code with no person involved, like a scheduled job, previews right before:
@@ -71,18 +79,18 @@ The token is refused, and nothing is changed, when:
 - it is missing, or was not made by `preview` with your key
 - it is for another user
 - it is more than 15 minutes old
-- your rules changed since the preview: tables, links, actions, `after`, `key`, reasons, `fields`, `strip`, `from`, `keepLink`, `storage`, service names, or the `user` link and `clear`
+- your rules changed since the preview: tables, links, `where`, actions, `after`, `key`, reasons, `fields`, `strip`, `from`, `keepLink`, `storage`, service names, or the `user` link and `clear`
 
-Rows added after the preview, like a new session, are still erased. The receipt's `previewedAt` says when the confirmed preview was made.
+Rows added after the preview, like a new session, are still erased, unless you pass `strict: true`. The receipt's `previewedAt` says when the confirmed preview was made.
 
 Throws:
 
 | Error | When | Changed anything? |
 |---|---|---|
-| `ConfirmationError` | The token is missing, wrong or out of date | No |
+| `ConfirmationError` | The token is missing, wrong or out of date, or the data changed with `strict` | No |
 | `UserNotFoundError` | No user with this id | No |
 | `NeedsDecisionError` | A `transferOrDelete` rule returned `"needs_decision"` | No |
-| `VerificationError` | Rows were still linked after the erase | No |
+| `VerificationError` | Rows were still linked after the erase, or `scan` found the user somewhere | No |
 
 A failing outside service does not throw. Its state in the receipt is `failed`.
 

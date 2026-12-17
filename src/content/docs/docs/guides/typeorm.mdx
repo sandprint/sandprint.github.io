@@ -85,11 +85,25 @@ export const sandprint = defineSandprint({
 
 ## Links in TypeORM
 
-`link(entity, column)` takes the entity class (or its name as a string) and a column or relation.
+`link(entity, column)` takes the entity class (or its name as a string) and a column or relation. A name that is not in the data source fails with a hint, like `Did you mean "Badge"?`.
 
 - **Column:** `link(Session, "userId")`.
 - **Relation:** `link(Session, "user")`. Sandprint uses the relation's join column.
 - **Through other tables:** `path(link(Message, "chat"), link(Chat, "user"))` reads as "messages whose chat belongs to the user".
+
+## Soft-deleted rows
+
+Rows of entities with `@DeleteDateColumn` are counted, read and erased even when they are soft-deleted. A user who is soft-deleted can be erased too. TypeORM's own queries leave these rows out by default, so Sandprint asks for them on purpose.
+
+## Entities loaded by file pattern
+
+If your data source finds entities with a pattern like `__dirname + "/**/*.entity.js"`, it only finds built files. Point `init` and `check` at the built data source, after your build:
+
+```sh
+npx sandprint init --data-source dist/data-source.js
+```
+
+When the data source you pass loads no entities, `init` says which patterns it tried and which data source your `typeorm` script in `package.json` uses.
 
 ## In NestJS
 
