@@ -133,6 +133,7 @@ h1 {
 .install button:hover { background: #E8DABD; }
 .cta-row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
 .cta-row a { font-weight: 600; }
+.try-note { margin: 12px 0 0; font-size: 0.92rem; opacity: 0.8; max-width: 60ch; }
 
 /* The beach */
 .beach {
@@ -398,11 +399,12 @@ footer {
       <p class="lede">Sandprint makes sure it washes away. One call deletes a user's data from every table, file and outside service, and gives you a signed receipt as proof.</p>
       <div class="cta-row">
         <div class="install">
-          <code id="cmd">npm install sandprint</code>
+          <code id="cmd">npx sandprint try</code>
           <button type="button" id="copy">Copy</button>
         </div>
         <a href="/docs/quick-start/">Read the quick start</a>
       </div>
+      <p class="try-note">Runs a sample app in memory and erases one user, so you can see what a normal delete leaves behind. Nothing to set up.</p>
 
       <div class="beach" id="beach" role="img" aria-label="Example: erasing a user. Sessions, posts, S3 files and the Stripe customer are deleted. Comments stay, with the name changed to Deleted user. Invoices are kept for tax law. A signed receipt is saved.">
         <div class="wave" aria-hidden="true"></div>
@@ -477,7 +479,8 @@ footer {
     <section class="block text">
       <h2>Start in a few minutes</h2>
       <p>You don't write the config by hand. <code>init</code> reads your schema and writes a rule for every table linked to your users. You review it and settle anything it could not guess.</p>
-      <pre><code>npm install sandprint
+      <pre><code>npx sandprint try       <span class="c"># see it work on a sample app first</span>
+npm install sandprint
 npx sandprint init      <span class="c"># writes sandprint.config.ts from your schema</span>
 npx sandprint keygen    <span class="c"># keys that sign the receipts</span>
 npx sandprint check     <span class="c"># add to CI: fails when new data has no rule</span></code></pre>
