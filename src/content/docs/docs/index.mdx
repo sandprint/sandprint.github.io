@@ -12,6 +12,14 @@ const plan = await sandprint.preview(userId);
 const receipt = await sandprint.erase(userId, { confirm: plan.token });
 ```
 
+See it work in a few seconds, with nothing to set up:
+
+```sh
+npx sandprint try
+```
+
+It starts a sample app in memory, deletes one user the usual way, and shows where she is still left. Then it erases her again with Sandprint and checks the whole database.
+
 It is a TypeScript library that runs inside your app, against your own database. It works with **Drizzle**, **Prisma** and **TypeORM**, on **Postgres**, **MySQL** and **SQLite**, and has a plugin for **better-auth**.
 
 ## The problem

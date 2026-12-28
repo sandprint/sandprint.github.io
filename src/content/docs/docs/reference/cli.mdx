@@ -14,6 +14,7 @@ npx sandprint <command> [options]
 | [`init`](#init) | Write `sandprint.config.ts` from your schema |
 | [`check`](#check) | Fail when data has no rule |
 | [`migrate`](#migrate) | Print the SQL or Prisma models for Sandprint's tables |
+| [`try`](#try) | See Sandprint erase a user from a sample app, with nothing to set up |
 | [`keygen`](#keygen) | Create the keys that sign receipts |
 | [`verify`](#verify) | Check a receipt was not changed |
 | [`preview`](#preview) | Show what erase would do to a user's data, and its token |
@@ -69,6 +70,16 @@ npx sandprint migrate [--dialect <postgres|mysql|sqlite>] [--prisma]
 ```
 
 Prints the SQL that creates [Sandprint's tables](/docs/reference/tables/). With `--prisma`, prints Prisma models to paste into `schema.prisma` instead. Default dialect: `postgres`.
+
+## try
+
+```sh
+npx sandprint try
+```
+
+Shows Sandprint on a sample app, with nothing to set up. It starts an in-memory Postgres (PGlite) with a small team task app, and one user who wants her account deleted. First it deletes her the usual way, with `ON DELETE CASCADE`, and lists what that broke and where she is still left. Then it erases her with Sandprint and scans the whole database.
+
+The first run downloads PGlite and Drizzle with `npx`, about 40 MB, into the npx cache. Your project is not touched.
 
 ## keygen
 
